@@ -3,7 +3,7 @@
 <head>
 <base target="_blank">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no">
 <title>Ammorack</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2F4459">
@@ -17,13 +17,13 @@
   --red:#F23B2F; --amber:#F2B246; --white:#DBDBDB; --L:#6FE08A;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
+html,body{margin:0;height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--fig);font-family:"DIN Alternate","DIN Condensed","Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;letter-spacing:.2px;overflow:hidden}
 a{color:var(--fig)}
 input,textarea,select{font-family:inherit;font-weight:400;font-size:13px;color:var(--fig);background:var(--scr);border:1px solid var(--line);border-radius:4px;padding:6px 8px;outline:none;width:100%}
 input:focus,textarea:focus,select:focus{border-color:var(--hov)}
 textarea{resize:vertical;line-height:1.4}
-.app{display:flex;flex-direction:column;height:100vh;background:var(--plate);position:relative}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--plate);position:relative;overflow:hidden}  /* the closed side panel waits outside the right edge: it must not make the page wider (phone pinch-out showed it) */
 /* top bar */
 .top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--bezel);border-bottom:2px solid #22344A;flex-wrap:wrap}
 .brand{font-size:16px;letter-spacing:1.5px;min-width:110px}
@@ -414,8 +414,8 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261130142838"></script>
-<script src="app.js?v=20261130142838"></script>
+<script src="api.js?v=20261130143909"></script>
+<script src="app.js?v=20261130143909"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>

@@ -64,7 +64,8 @@
 // 1.23 FOR THE APP (PWA) AND LESS GLITCHES: new data from Google is put on the screen only when you have not touched or
 //   scrolled for 2.5 s, and the board is not redrawn at all when nothing visible changed. ?view=carts and ?new=1 in the
 //   address (app shortcuts) open that page or a new card in Inbox. Works the same in the Apps Script page and in the app.
-const PAGE_VERSION = '1.23', PAGE_DATE = '30 Nov 2026 14:00';
+// 1.23.1 PHONE: the page can no longer be pinched wider than the screen (the closed side panel showed on the right). Index.html change.
+const PAGE_VERSION = '1.23.1', PAGE_DATE = '30 Nov 2026 14:45';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
