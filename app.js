@@ -65,7 +65,10 @@
 //   scrolled for 2.5 s, and the board is not redrawn at all when nothing visible changed. ?view=carts and ?new=1 in the
 //   address (app shortcuts) open that page or a new card in Inbox. Works the same in the Apps Script page and in the app.
 // 1.23.1 PHONE: the page can no longer be pinched wider than the screen (the closed side panel showed on the right). Index.html change.
-const PAGE_VERSION = '1.23.1', PAGE_DATE = '30 Nov 2026 14:45';
+// 1.24 FASTER UPDATES BETWEEN DEVICES: the page checks every 4 s (was 10 s), also when the window gets the focus;
+//      a failed check no longer stops the checks (before, one lost call on the phone stopped them until a reload).
+//      With Code.gs 30 Nov 15:40, getStamp also changes at once on every save from any device.
+const PAGE_VERSION = '1.24', PAGE_DATE = '30 Nov 2026 15:40';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -1926,21 +1929,31 @@ try { const o = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); if (o && o.c
   } catch (e) { S = null; lastJson = ''; }
 })();
 load();
-// ---- live updates: the Sheet's last-change time is checked every 10 s while the page is in view,
-// and at once when the page comes back into view (phone unlocked, tab switched back).
+// ---- live updates: while the page is in view it asks Google every 4 s if something changed,
+// and at once when the page comes back into view or the window gets the focus.
+// With Code.gs 30 Nov 15:40 a change from any device (phone app or computer) is seen at the next check;
+// hand edits and Claude's edits are seen when Drive updates the Sheet's last-change time.
 // No reload while you are typing, dragging, or a save is still going out.
-let stamp = null, stampOK = true;
+// A failed check (no signal, a slow answer) does not stop the checks: the next one tries again.
+let stamp = null, stampOK = true, stampBusy = false;
 const busy = () => pending > 0 || composer || DR || TP || CLD || LBD || colDrag || colMenuEl || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
 function checkStamp(force){
-  if (!stampOK || document.visibilityState !== 'visible' || busy()) return;
-  RUN('getStamp').then(s => {
+  if (!stampOK || stampBusy || document.visibilityState !== 'visible' || busy()) return;
+  stampBusy = true;
+  RUNT(15000, 'getStamp').then(s => {
+    stampBusy = false;
     const changed = stamp !== null && s !== stamp;
     if ((changed || force) && busy()) return;   // try again on the next check, after the typing
     stamp = s;
     if (changed || force) load();
-  }).catch(() => { stampOK = false; });   // older Code.gs without getStamp: fall back to the 2 minute reload
+  }).catch(e => {
+    stampBusy = false;
+    // only a Code.gs without getStamp stops the checks (then the page reloads every 2 minutes)
+    if (/function not found|not a function|Not allowed/i.test(String(e && e.message || e))) stampOK = false;
+  });
 }
 setTimeout(() => checkStamp(false), 3000);
-setInterval(() => checkStamp(false), 10000);
+setInterval(() => checkStamp(false), 4000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkStamp(true); });
+window.addEventListener('focus', () => checkStamp(false));
 setInterval(() => { if (!stampOK && !busy() && !open && document.visibilityState === 'visible') load(); }, 120000);
