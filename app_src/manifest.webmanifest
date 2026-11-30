@@ -1,0 +1,21 @@
+{
+  "name": "Ammorack",
+  "short_name": "Ammorack",
+  "description": "Michele's task board, components and carts",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16202B",
+  "theme_color": "#2F4459",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "New card", "short_name": "New card", "url": "./?new=1", "icons": [{ "src": "icon-96.png", "sizes": "96x96" }] },
+    { "name": "Carts", "short_name": "Carts", "url": "./?view=carts", "icons": [{ "src": "icon-96.png", "sizes": "96x96" }] },
+    { "name": "Components", "short_name": "Components", "url": "./?view=parts", "icons": [{ "src": "icon-96.png", "sizes": "96x96" }] }
+  ]
+}
