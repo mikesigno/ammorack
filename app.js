@@ -68,7 +68,10 @@
 // 1.24 FASTER UPDATES BETWEEN DEVICES: the page checks every 4 s (was 10 s), also when the window gets the focus;
 //      a failed check no longer stops the checks (before, one lost call on the phone stopped them until a reload).
 //      With Code.gs 30 Nov 15:40, getStamp also changes at once on every save from any device.
-const PAGE_VERSION = '1.24', PAGE_DATE = '30 Nov 2026 15:40';
+// 1.25 CARD WINDOW (option A, OK 1 Dec 03:31): the Labels row is always there with every label; tap = on or off
+//      (off = faded colour); ✎ = label editor. Keys: + ADD ▾ (DATES, CHECKLIST) and 📎 ATTACHMENT. A label change only
+//      redraws the label row, so the window no longer jumps (before, the first label added a row above the description).
+const PAGE_VERSION = '1.25', PAGE_DATE = '1 Dec 2026 03:45';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -588,7 +591,8 @@ function toggleComplete(c){
 function toggleLabel(c, n){
   let labs = labelsOf(c);
   labs = labs.includes(n) ? labs.filter(x => x !== n) : labs.concat(n);
-  c.labels = labs.join(', '); render(); if (open && open.type === 'card' && open.id === c.card_id) cardPanel(c.card_id);
+  c.labels = labs.join(', '); render();
+  if (open && open.type === 'card' && open.id === c.card_id) { const r = $('cd-labs'); if (r) r.innerHTML = labRowHtml(c); else cardPanel(c.card_id); }
   save('updateCard', c.card_id, { labels: c.labels });
 }
 function moveCardTo(id, listId, pos){
@@ -684,6 +688,15 @@ const labColor = n => { const l = LABS().find(x => x.name === n); return l ? l.c
 const inkOn = hex => { const v = parseInt(String(hex).slice(1), 16), r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255;
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.3 ? '#141A1F' : '#FFFFFF'; };
 const chipSt = n => { const c = labColor(n); return `background:${c};color:${inkOn(c)}`; };
+// a label that is off: its colour, faded, with light text
+const offSt = n => { const c = labColor(n); return /^#[0-9a-f]{6}$/i.test(c) ? `background:${c}38;color:var(--cap);box-shadow:inset 0 0 0 1px ${c}80` : 'opacity:.5'; };
+// the card window's label row: every label, tap = on or off; ✎ opens the label editor
+function labRowHtml(c){
+  const on = labelsOf(c), L = LABS(), names = L.map(l => l.name).concat(on.filter(n => !L.some(l => l.name === n)));
+  return names.map((n, i) => { const is = on.includes(n);
+    return `<button class="key sm lchip lt${is ? ' on' : ''}" style="${is ? chipSt(n) : offSt(n)}" data-act="cd-ltog" data-n="${esc(n)}" aria-pressed="${is}"${i < L.length ? ` title="Key ${i + 1}"` : ''}>${esc(n)}</button>`; }).join('')
+    + `<button class="key sm" data-act="editlabels" title="Edit labels">✎</button>`;
+}
 const waitLabel = () => { const l = LABS().find(x => x.auto); return l ? l.name : ''; };
 const isWaiting = listId => { const l = S.lists.find(x => x.list_id === listId); return !!l && /waiting/i.test(l.name); };
 function waitingRule(c, from){
@@ -1096,7 +1109,6 @@ function cardPanel(id){
   const ex = (cardPanel.extra || {})[id] || [];
   const groups = clGroups(id).filter(g => g.items.length || ex.includes(g.key));
   const atts = (S.attachments || []).filter(a => a.card_id === id);
-  const labKey = n => `<button class="key sm lchip" style="${chipSt(n)}" data-act="cd-labels">${esc(n)}</button>`;
   // feed on the right: comments, plus activity when "Show details" is on
   const feed = S.comments.filter(x => x.card_id === id).map(x => ({ k: 'c', date: String(x.date || ''), x }));
   if (cardPanel.details) {
@@ -1112,11 +1124,9 @@ function cardPanel(id){
   ${c.cover_id ? `<div class="mcov">${imgTag(c.cover_id)}</div>` : ''}
   <div class="cgrid"><div class="cleft">
     <div class="ttlrow"><span class="ok${truthy(c.complete) ? ' on' : ''}" data-act="complete" data-id="${esc(c.card_id)}" title="Mark complete"></span><textarea class="ttl" id="f-title" rows="1">${esc(c.title)}</textarea></div>
-    <div class="keys ckeys"><button class="key sm" data-act="cd-add">+ ADD</button><button class="key sm" data-act="cd-dates">◷ DATES</button><button class="key sm" data-act="addcl">☑ CHECKLIST</button><button class="key sm" data-act="cd-att">📎 ATTACHMENT</button></div>
-    ${labs.length || dateKey ? `<div class="crow">
-      ${labs.length ? `<div><div class="lab">Labels</div><div class="keys">${labs.map(labKey).join('')}<button class="key sm" data-act="cd-labels">+</button></div></div>` : ''}
-      ${dateKey ? `<div><div class="lab">${c.due ? 'Due date' : 'Dates'}</div><div class="keys">${dateKey}</div></div>` : ''}
-    </div>` : ''}
+    <div class="crow labrow"><div><div class="lab">Labels</div><div class="keys" id="cd-labs">${labRowHtml(c)}</div></div></div>
+    <div class="keys ckeys"><button class="key sm" data-act="cd-add">+ ADD ▾</button><button class="key sm" data-act="cd-att">📎 ATTACHMENT</button></div>
+    ${dateKey ? `<div class="crow"><div><div class="lab">${c.due ? 'Due date' : 'Dates'}</div><div class="keys">${dateKey}</div></div></div>` : ''}
     <div class="sech"><span>☰ Description</span>${c.description && !editing ? '<button class="key sm" data-act="editdesc">EDIT</button>' : ''}</div>
     ${editing ? `<textarea id="f-desc" rows="8">${esc(c.description)}</textarea><div class="keys" style="margin-top:6px"><button class="key sm" data-act="savedesc">SAVE</button><button class="key sm" data-act="canceldesc">CANCEL</button><span class="sub" style="align-self:center">**bold** and "- " lists work</span></div>`
       : c.description ? `<div class="desc cdesc" data-act="editdesc">${richText(c.description)}</div>` : `<div class="dbox" data-act="editdesc">Add a more detailed description…</div>`}
@@ -1521,10 +1531,11 @@ document.addEventListener('click', e => {
   // ---- card window keys
   if (act === 'cd-list' && c) { popMenu(`<div class="mh">MOVE TO LIST</div>` + S.lists.slice().sort(byOrder).map(l => `<button data-act="cd-listto" data-l="${esc(l.list_id)}">${l.list_id === c.list_id ? '● ' : ''}${esc(l.name)}</button>`).join(''), la(a.getBoundingClientRect())); return; }
   if (act === 'cd-listto' && c) { closeColMenu(); if (a.dataset.l !== c.list_id) { moveCardTo(c.card_id, a.dataset.l, 'top'); if (open && open.id === c.card_id) cardPanel(c.card_id); } return; }
-  if (act === 'cd-add' && c) { popMenu(`<div class="mh">ADD TO CARD</div><button data-act="cd-labels">LABELS</button><button data-act="cd-dates">DATES</button><button data-act="addcl">CHECKLIST</button><button data-act="cd-att">ATTACHMENT</button>`, la(a.getBoundingClientRect())); return; }
+  if (act === 'cd-add' && c) { popMenu(`<div class="mh">ADD TO CARD</div><button data-act="cd-dates">◷ DATES</button><button data-act="addcl">☑ CHECKLIST</button>`, la(a.getBoundingClientRect())); return; }
+  if (act === 'cd-ltog' && c) { toggleLabel(c, a.dataset.n); return; }
   if (act === 'cd-labels' && c) { const at = colMenuEl && colMenuEl._at || a.getBoundingClientRect(); popMenu(cdLabelsHtml(c), la(at), { lab: '1' }); return; }
-  if (act === 'cd-dates' && c) { cdOpenDates(c, la(colMenuEl && colMenuEl._at || a.getBoundingClientRect())); return; }
-  if (act === 'cd-att' && c) { const at = colMenuEl && colMenuEl._at || a.getBoundingClientRect(); popMenu(`<div class="mh">ATTACH</div><button data-act="attfile">FILE / PHOTO…</button><button data-act="attlink">LINK…</button>`, la(at)); return; }
+  if (act === 'cd-dates' && c) { cdOpenDates(c, la(a.closest('.cmenu') && colMenuEl && colMenuEl._at || a.getBoundingClientRect())); return; }
+  if (act === 'cd-att' && c) { const at = a.closest('.cmenu') && colMenuEl && colMenuEl._at || a.getBoundingClientRect(); popMenu(`<div class="mh">ATTACH</div><button data-act="attfile">FILE / PHOTO…</button><button data-act="attlink">LINK…</button>`, la(at)); return; }
   if (act === 'cd-cover' && c) { const ims = (S.attachments || []).filter(x => x.card_id === c.card_id && x.file_id && isImg(x));
     popMenu(`<div class="mh">COVER</div>` + (ims.length ? ims.map(x => `<button data-act="attcover" data-id="${esc(x.att_id)}">${esc(x.name)}</button>`).join('') : '<div class="mh" style="text-transform:none">Attach a photo first, then pick it here.</div><button data-act="attfile">FILE / PHOTO…</button>')
       + (c.cover_id ? '<hr><button data-act="nocover">REMOVE COVER</button>' : ''), a.getBoundingClientRect()); return; }

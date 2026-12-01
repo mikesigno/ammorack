@@ -296,6 +296,8 @@ body.cmodal .mbg{display:block}
 .dr.modal .ttl{font-size:24px}
 .ckeys{margin:10px 0 14px 28px;flex-wrap:wrap}
 .crow{display:flex;flex-wrap:wrap;gap:22px;margin:0 0 14px 28px}
+.crow.labrow{margin-bottom:0}
+.lchip.lt{transition:background .12s,box-shadow .12s}
 .lab{font-size:11px;color:var(--cap);margin-bottom:5px;font-weight:700}
 .sech{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-size:14px}
 .sech>span{flex:1}
@@ -414,8 +416,8 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261130152533"></script>
-<script src="app.js?v=20261130152533"></script>
+<script src="api.js?v=20261201033356"></script>
+<script src="app.js?v=20261201033356"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
