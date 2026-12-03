@@ -71,7 +71,9 @@
 // 1.25 CARD WINDOW (option A, OK 1 Dec 03:31): the Labels row is always there with every label; tap = on or off
 //      (off = faded colour); ✎ = label editor. Keys: + ADD ▾ (DATES, CHECKLIST) and 📎 ATTACHMENT. A label change only
 //      redraws the label row, so the window no longer jumps (before, the first label added a row above the description).
-const PAGE_VERSION = '1.25', PAGE_DATE = '1 Dec 2026 03:45';
+// 1.26 ARCHIVE KEY in the card window top bar, between 🖼 and ⋯ (away from ×, Michele 3 Dec 14:11). One tap archives the
+//      card and closes the window; the "Card archived." message has UNDO. Board cards only.
+const PAGE_VERSION = '1.26', PAGE_DATE = '3 Dec 2026 14:20';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -1089,10 +1091,11 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const dr = $('dr');
 function closePanel(){ dr.classList.remove('open'); document.body.classList.remove('cmodal'); closeColMenu(); open = null; saveUI(); }
 // the card window is a big window in the middle; every other panel stays at the side
-function sideMode(){ dr.classList.remove('modal'); document.body.classList.remove('cmodal'); $('drh').classList.remove('plain'); $('drx').textContent = 'CLOSE'; }
+function sideMode(){ { const da = $('dra'); if (da) da.style.display = ''; } dr.classList.remove('modal'); document.body.classList.remove('cmodal'); $('drh').classList.remove('plain'); $('drx').textContent = 'CLOSE'; }
 function openPanel(type, id){
   open = { type, id };
   $('drm').style.display = type === 'card' || type === 'model' ? '' : 'none';
+  { const da = $('dra'); if (da) da.style.display = type === 'card' ? 'inline-flex' : ''; }   // archive key: board cards only
   if (type === 'card') cardPanel(id);
   if (type === 'part') partPanel(id);
   if (type === 'model') modelPanel(id);
@@ -1533,6 +1536,7 @@ document.addEventListener('click', e => {
   if (act === 'cd-listto' && c) { closeColMenu(); if (a.dataset.l !== c.list_id) { moveCardTo(c.card_id, a.dataset.l, 'top'); if (open && open.id === c.card_id) cardPanel(c.card_id); } return; }
   if (act === 'cd-add' && c) { popMenu(`<div class="mh">ADD TO CARD</div><button data-act="cd-dates">◷ DATES</button><button data-act="addcl">☑ CHECKLIST</button>`, la(a.getBoundingClientRect())); return; }
   if (act === 'cd-ltog' && c) { toggleLabel(c, a.dataset.n); return; }
+  if (act === 'cd-archive' && c) { archiveCard(c); return; }   // closes the window; the message has UNDO
   if (act === 'cd-labels' && c) { const at = colMenuEl && colMenuEl._at || a.getBoundingClientRect(); popMenu(cdLabelsHtml(c), la(at), { lab: '1' }); return; }
   if (act === 'cd-dates' && c) { cdOpenDates(c, la(a.closest('.cmenu') && colMenuEl && colMenuEl._at || a.getBoundingClientRect())); return; }
   if (act === 'cd-att' && c) { const at = a.closest('.cmenu') && colMenuEl && colMenuEl._at || a.getBoundingClientRect(); popMenu(`<div class="mh">ATTACH</div><button data-act="attfile">FILE / PHOTO…</button><button data-act="attlink">LINK…</button>`, la(at)); return; }

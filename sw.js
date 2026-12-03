@@ -1,6 +1,6 @@
 // Ammorack app: keeps the page files on the device, so the app opens at once (also with no signal).
 // Every open uses the stored files and gets the new ones in the background for the next open.
-var CACHE = 'ammo-1.25-20261201033356';
+var CACHE = 'ammo-1.26-20261203141302';
 var FILES = ['./', 'index.html', 'app.js', 'api.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon-96.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

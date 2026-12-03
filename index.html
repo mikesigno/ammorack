@@ -279,6 +279,7 @@ body.filtering .fbar{display:flex}
 .mbg{position:absolute;inset:0;background:rgba(8,14,20,.75);z-index:4;display:none}
 body.cmodal .mbg{display:block}
 #drc{display:none;min-width:34px}
+#dra{display:none;min-width:34px;justify-content:center;align-items:center;line-height:0}
 .dr.modal #drc{display:inline-flex}
 .dr.modal #drm,.dr.modal #drx{min-width:34px}
 .dr.modal{top:4vh;bottom:auto;left:50%;right:auto;width:min(1040px,96vw);max-height:92vh;border-radius:10px;background:var(--win);box-shadow:0 16px 48px rgba(0,0,0,.55);transform:translate(-50%,12px);opacity:0;pointer-events:none;transition:opacity .14s,transform .14s;overflow:hidden}
@@ -387,7 +388,7 @@ body.cmodal .qadd,body.cmodal .zoom{display:none}
   <div class="view" id="v-carts"><div class="board" id="carts"></div></div>
   <div class="view" id="v-cal"><div class="cal" id="cal"></div></div>
   <div class="mbg" id="mbg"></div>
-  <div class="dr" id="dr"><div class="hd"><div class="hdr" id="drh"></div><button class="key sm" id="drc" data-act="cd-cover" title="Cover picture">🖼</button><button class="key sm" id="drm" data-act="panelmenu" style="display:none">⋯</button><button class="key sm" id="drx">CLOSE</button></div><div class="bd" id="drb"></div></div>
+  <div class="dr" id="dr"><div class="hd"><div class="hdr" id="drh"></div><button class="key sm" id="drc" data-act="cd-cover" title="Cover picture">🖼</button><button class="key sm" id="dra" data-act="cd-archive" title="Archive card" aria-label="Archive card"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/></svg></button><button class="key sm" id="drm" data-act="panelmenu" style="display:none">⋯</button><button class="key sm" id="drx">CLOSE</button></div><div class="bd" id="drb"></div></div>
 </div>
 <div class="menu" id="menu">
   <button data-act="sortcols" id="m-sort">SORT COLUMNS A–Z NOW</button>
@@ -416,8 +417,8 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261201033356"></script>
-<script src="app.js?v=20261201033356"></script>
+<script src="api.js?v=20261203141302"></script>
+<script src="app.js?v=20261203141302"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
