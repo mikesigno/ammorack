@@ -73,7 +73,9 @@
 //      redraws the label row, so the window no longer jumps (before, the first label added a row above the description).
 // 1.26 ARCHIVE KEY in the card window top bar, between 🖼 and ⋯ (away from ×, Michele 3 Dec 14:11). One tap archives the
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
-const PAGE_VERSION = '1.26', PAGE_DATE = '3 Dec 2026 14:20';
+// 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
+//      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+const PAGE_VERSION = '1.27', PAGE_DATE = '7 Dec 2026 16:40';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -1147,7 +1149,7 @@ function cardPanel(id){
       ? `<div class="cmt"><textarea id="f-cedit" rows="3">${esc(f.x.text)}</textarea><div class="keys" style="margin-top:4px"><button class="key sm" data-act="csave" data-id="${esc(f.x.comment_id)}">SAVE</button><button class="key sm" data-act="ccancel">CANCEL</button></div></div>`
       : `<div class="cmt"><div class="desc">${richText(f.x.text)}</div><div class="when">${esc(f.date)} · <a data-act="cedit" data-id="${esc(f.x.comment_id)}">Edit</a> · <a data-act="cdel" data-id="${esc(f.x.comment_id)}">Delete</a></div></div>`).join('')}
   </div></div>`;
-  if (c.cover_id) needPics([c.cover_id]);
+  if (c.cover_id) { needPics([c.cover_id]); sharpenCover(c); }
   const t = $('f-title'); const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }; requestAnimationFrame(fit);
   t.oninput = fit;
   t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } };
@@ -1486,10 +1488,7 @@ document.addEventListener('click', e => {
     att.name = nm.trim(); save('updateAttachment', att.att_id, { name: att.name }); if (open && open.type === 'card') cardPanel(open.id); return; }
   if (act === 'attdel' && att) { closeColMenu(); if (!window.confirm(`Delete "${att.name}"?` + (att.file_id ? ' The file goes to the Drive trash.' : ''))) return;
     S.attachments = S.attachments.filter(x => x !== att); save('deleteAttachment', att.att_id); logAct(att.card_id, 'removed ' + att.name); render(); if (open && open.type === 'card') cardPanel(open.id); return; }
-  if (act === 'attcover' && att && c) { toast('Making the cover…');
-    RUN('getPictures', [att.file_id]).then(r => r[att.file_id] ? shrink(r[att.file_id], 640, 0.82) : Promise.reject(new Error('The picture cannot be read')))
-      .then(small => save('saveCover', c.card_id, small)).then(id => { if (!id) return; c.cover_id = id; render(); if (open && open.type === 'card') cardPanel(open.id); toast('Cover set'); })
-      .catch(err => toast(String(err.message || err))); return; }
+  if (act === 'attcover' && att && c) { toast('Making the cover…'); makeCover(c, att).then(() => toast('Cover set')).catch(err => toast(String(err.message || err))); return; }
   if (act === 'nocover' && c) { c.cover_id = ''; save('removeCover', c.card_id); render(); cardPanel(c.card_id); return; }
   if (act === 'addcl' && c) { closeColMenu(); const has = clGroups(c.card_id).some(g => g.items.length) || ((cardPanel.extra || {})[c.card_id] || []).length;
     const nm = window.prompt('Name of the new checklist', has ? 'Checklist 2' : 'Checklist'); if (!nm || !nm.trim()) return;
@@ -1828,6 +1827,31 @@ function realModel(m){
   save('addModel', Object.assign({}, r)); save('updatePart', p.part_id, { model_id: r.model_id });
   if (open && open.type === 'model' && open.id === m.model_id) open.id = r.model_id;
   return Promise.resolve(r);
+}
+// ---- card covers. The card window shows the cover up to about 1,800 screen pixels wide on a sharp (retina) screen,
+// so the copy is 1600 px on its longest side (it was 640 px until 1.27, which looked blocky in the card window).
+const COVER_PX = 1600, COVER_Q = 0.86;
+function makeCover(c, att){
+  return RUN('getPictures', [att.file_id]).then(r => r[att.file_id] ? shrink(r[att.file_id], COVER_PX, COVER_Q) : Promise.reject(new Error('The picture cannot be read')))
+    .then(small => save('saveCover', c.card_id, small).then(id => { if (!id) return;
+      const old = c.cover_id; c.cover_id = id; PIC[id] = small;   // shown at once, no second download
+      try { localStorage.setItem('ammo-pic-' + id, small); } catch (_) {}
+      if (old) { delete PIC[old]; try { localStorage.removeItem('ammo-pic-' + old); } catch (_) {} }
+      render(); if (open && open.type === 'card' && open.id === c.card_id) cardPanel(open.id); }));
+}
+// covers made before 1.27 are 640 px: when such a card is opened and it has exactly one picture attached
+// (so we know which picture the cover came from), the cover is made again, once, from that picture
+const coverTried = new Set();
+function sharpenCover(c){
+  if (coverTried.has(c.card_id)) return;
+  const ims = (S.attachments || []).filter(x => x.card_id === c.card_id && x.file_id && isImg(x));
+  if (ims.length !== 1) return;
+  const id = c.cover_id, src = picSrc(id);
+  if (!src) { setTimeout(() => { if (picSrc(id) && c.cover_id === id && open && open.id === c.card_id) sharpenCover(c); }, 2500); return; }
+  coverTried.add(c.card_id);
+  const im = new Image();
+  im.onload = () => { if (Math.max(im.naturalWidth, im.naturalHeight) <= 640 && c.cover_id === id) makeCover(c, ims[0]).catch(() => {}); };
+  im.src = src;
 }
 // longest side max px, JPEG on a light background (no black behind see-through PNGs)
 function shrink(dataUrl, max, q){
