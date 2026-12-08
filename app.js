@@ -75,7 +75,13 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
-const PAGE_VERSION = '1.27', PAGE_DATE = '7 Dec 2026 16:40';
+// 1.28 TRUSTED SYNC (OK 8 Dec 15:15): the checks for new data no longer stop while the add-card box is open (an open box
+//      could keep a phone on an old board for a day). A change counts as seen only when the new board has arrived,
+//      one read at a time with a time limit, so a lost or late answer cannot leave or bring back an old board.
+//      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
+//      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
+//      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
+const PAGE_VERSION = '1.28', PAGE_DATE = '8 Dec 2026 15:40';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -91,19 +97,87 @@ const RUNT = (ms, fn, ...args) => new Promise((ok, fail) => {
   let done = false; const t = setTimeout(() => { if (!done) { done = true; fail(new Error('no answer from Google')); } }, ms);
   RUN(fn, ...args).then(r => { if (!done) { done = true; clearTimeout(t); ok(r); } }, e => { if (!done) { done = true; clearTimeout(t); fail(e); } });
 });
-// writes go one after another, in the order they were made
-let queue = Promise.resolve(), pending = 0;
+// ---- writes (page 1.28): an outbox on this device. Writes go one after another, in the order they were made.
+// A write that fails because there is no signal (or Google does not answer) stays in the outbox, also when the app
+// is closed, and goes out again by itself. A new card, item, comment… is sent again only after a check that Google
+// does not have it already (the first try can arrive late), so a retry cannot make a second copy.
+// A write that Google refuses (an error in Code.gs) is not tried again: you get a message and the board reloads.
+const OUT_KEY = 'ammo-out';
+let outbox = [], pending = 0, outBusy = false, outWait = false, outT = null, outDelay = 0;
 let edits = 0;   // counts every change made on this page; a reload that started before a change must not overwrite it
-function save(fn, ...args){
-  pending++; edits++; setState();
-  queue = queue.then(() => RUNT(30000, fn, ...args)).then(r => { pending--; setState(); return r; },
-    e => { pending--; setState(true); toast('Not saved: ' + (e && e.message || e) + '. Reloading.'); load(); });
-  return queue;
+let loadAfterSave = false;
+// calls that make a new row with an id made on this page: where to find that id
+const ADD_ID = { addCard: a => a[0].card_id, addItem: a => a[0].item_id, addComment: a => a[0].comment_id, addActivity: a => a[0].act_id,
+  addList: a => a[0].list_id, addCategory: a => a[0].category_id, addModel: a => a[0].model_id, addPart: a => a[0].part_id,
+  addToCart: a => a[0].line_id, addAttachment: a => a[0].att_id };
+// calls that are never sent twice (files and pictures: big, and Google makes the id)
+const NO_RETRY = { uploadFile: 1, saveCover: 1, savePicture: 1, removePicture: 1, fetchPicture: 1, importPictures: 1 };
+const netErr = e => !navigator.onLine || e instanceof TypeError ||
+  /network|failed to fetch|load failed|HTTP 0|no answer from Google|timed? ?out|connection|Google answered 5\d\d/i.test(String(e && e.message || e));
+function keepOut(){
+  try { localStorage.setItem(OUT_KEY, JSON.stringify(outbox.filter(j => !NO_RETRY[j.fn]).map(j => ({ fn: j.fn, args: j.args, tries: j.tries })))); } catch (_) {}
 }
-function setState(err){
-  const s = document.getElementById('state');
-  s.classList.toggle('err', !!err);
-  s.textContent = err ? 'ERROR' : pending ? 'SAVING…' : 'SAVED';
+function save(fn, ...args){
+  edits++;
+  return new Promise(ok => {
+    outbox.push({ fn, args, tries: 0, ok });
+    pending = outbox.length; keepOut(); setState(); sendOut();
+  });
+}
+function sendOut(){
+  if (outBusy || outWait || !outbox.length) return;
+  outBusy = true;
+  const j = outbox[0];
+  // a retried new row: ask Google first if it already has it
+  const id = j.tries > 0 && ADD_ID[j.fn] ? (() => { try { return ADD_ID[j.fn](j.args); } catch (_) { return ''; } })() : '';
+  const check = id ? RUNT(60000, 'getData').then(d => JSON.stringify(d).indexOf(JSON.stringify(String(id))) >= 0) : Promise.resolve(false);
+  check.then(there => there ? null : RUNT(30000, j.fn, ...j.args).then(r => ({ r })))
+    .then(res => {
+      outbox.shift(); outDelay = 0; pending = outbox.length; keepOut();
+      if (j.ok) j.ok(res ? res.r : undefined);
+      done();
+    }, e => {
+      if (netErr(e) && !NO_RETRY[j.fn]) {
+        // no signal or no answer: keep it, try again later (5 s, 10 s, 20 s … at most every minute)
+        j.tries++; keepOut();
+        outDelay = Math.min(60000, outDelay ? outDelay * 2 : 5000);
+        if (/no answer from Google/.test(String(e && e.message || e))) outDelay = Math.max(outDelay, 40000);   // it may still arrive
+        outWait = true; clearTimeout(outT); outT = setTimeout(() => { outWait = false; sendOut(); }, outDelay);
+        outBusy = false; setState(); return;
+      }
+      outbox.shift(); pending = outbox.length; keepOut();
+      toast('Not saved: ' + String(e && e.message || e).replace(/^Error: /, '') + '. Reloading.');
+      if (j.ok) j.ok(undefined);
+      loadAfterSave = true; done();
+    });
+  function done(){
+    outBusy = false; setState();
+    if (outbox.length) sendOut();
+    else if (loadAfterSave) { loadAfterSave = false; load(); }
+  }
+}
+// try the outbox now (signal back, app back in view, tap on the state label)
+function retryOut(){ if (!outWait) return; clearTimeout(outT); outWait = false; outDelay = 0; sendOut(); }
+window.addEventListener('online', retryOut);
+// writes left from the last time (no signal when the app was closed): send them now
+try { const o = JSON.parse(localStorage.getItem(OUT_KEY) || '[]');
+  if (Array.isArray(o) && o.length) { o.forEach(j => outbox.push({ fn: j.fn, args: j.args, tries: Math.max(1, j.tries || 0), ok: null })); pending = outbox.length; loadAfterSave = true; setTimeout(sendOut, 0); }
+} catch (_) {}
+// the state label at the top right: SAVING n… / NOT SAVED · n / CHECKING… / SAVED hh:mm / OFFLINE / ERROR (all grey)
+let lastGood = 0, netDown = false, loadErr = false, checking = false, wantStamp = null, loadedStamp = null;
+const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function setState(){
+  const s = document.getElementById('state'); if (!s) return;
+  let t, tip;
+  if (pending && outWait) { t = `NOT SAVED · ${pending}`; tip = 'No signal. The changes are kept on this device and go out by themselves. Tap to try now.'; }
+  else if (pending) { t = pending > 1 ? `SAVING ${pending}…` : 'SAVING…'; tip = 'Changes on the way to Google'; }
+  else if (loadErr) { t = 'ERROR'; tip = 'The board could not be read. Tap to try again.'; }
+  else if (netDown) { t = 'OFFLINE'; tip = lastGood ? 'Board last checked at ' + hhmm(lastGood) + '. Tap to try again.' : 'Tap to try again.'; }
+  else if (checking || !lastGood) { t = 'CHECKING…'; tip = 'Getting the newest board from Google'; }
+  else { t = 'SAVED ' + hhmm(lastGood); tip = 'All changes are in the Sheet. Board checked with Google at ' + hhmm(lastGood) + '. Tap to check now.'; }
+  s.classList.toggle('err', t === 'ERROR');
+  if (s.textContent !== t) s.textContent = t;
+  s.title = tip;
 }
 // load times, shown at the bottom of the ⋯ menu (seconds since the page frame started)
 function showTimes(){
@@ -330,27 +404,39 @@ document.addEventListener('drop', e => {
 // what the board shows of a card: used to see what another device changed
 const cardKey = c => [c.title, c.list_id, c.order, c.labels, c.description, c.due].join('\u0001');
 let lastJson = '';
+// load (page 1.28): one read at a time, with a time limit. A read that fails is tried again at the next check
+// (the check only counts a change as seen once the new board has arrived). Nothing is read while a write is
+// still waiting in the outbox, so the board never hides a change made on this device.
+let loadBusy = null, loadAgain = false;
 function load(){
-  if (DR || TP) return Promise.resolve();     // a card is being dragged: reload later
-  const e0 = edits;
-  // start reading only when every save is written, so the answer cannot be older than a change made here
-  const tq = performance.now();
-  return queue.then(() => RUN('getData')).then(d => {
+  if (DR || TP) { loadAfterDrag = true; return Promise.resolve(false); }   // a card is being dragged: reload after
+  if (pending > 0) { loadAfterSave = true; return Promise.resolve(false); }   // read when the writes are done
+  if (loadBusy) { loadAgain = true; return loadBusy; }
+  const e0 = edits, tq = performance.now();
+  checking = true; setState();
+  loadBusy = RUNT(60000, 'getData').then(d => {
+    netDown = false; loadErr = false;
     const T = window.AMMO_T || (window.AMMO_T = {});
     if (T.dataMs == null) { T.dataMs = Math.round(performance.now() - (T.t0 || 0)); T.dataTrip = Math.round(performance.now() - tq); T.dataCached = !!d.cached; showTimes(); }
     delete d.cached;
-    if (DR) { loadAfterDrag = true; return; }      // the answer came during a drag: use it after the drag
-    // a change was made on this page while the Sheet was read (for example a new card): this answer is too old
-    // and would hide that change until the next refresh. Read again when the saves are done.
-    if (edits !== e0 || pending > 0) { if (!load.again) { load.again = true; queue.then(() => setTimeout(() => { load.again = false; load(); }, 300)); } return; }
-    // you are touching or scrolling: keep the new data and put it on the screen when you stop
-    if (S && userActive()) { held = { d, e0 }; waitIdle(); return; }
+    // a change was made on this page while the Sheet was read: this answer is too old. Read again.
+    if (edits !== e0 || pending > 0) { loadAgain = true; return true; }
+    if (DR) { loadAfterDrag = true; return true; }      // the answer came during a drag: read again after the drag
+    // you are touching, scrolling or typing: keep the new data and put it on the screen when you stop
+    if (S && (userActive() || typing() || colMenuEl)) { held = { d, e0 }; waitIdle(); return true; }
     useData(d);
+    return true;
   }).catch(e => {
-    // no signal (app on the phone): say OFFLINE, keep the board, and load again when the signal comes back
-    if (e instanceof TypeError || !navigator.onLine) { $('state').textContent = 'OFFLINE'; return; }
-    $('state').textContent = 'ERROR'; $('state').classList.add('err'); toast('Could not load: ' + (e.message || e));
+    // no signal: say OFFLINE and keep the board. Google refused: say ERROR. The next check tries again.
+    if (netErr(e)) netDown = true;
+    else { loadErr = true; toast('Could not load: ' + String(e && e.message || e).replace(/^Error: /, '')); }
+    return false;
+  }).then(ok => {
+    loadBusy = null; checking = false; setState();
+    if (loadAgain) { loadAgain = false; setTimeout(load, 300); }
+    return ok;
   });
+  return loadBusy;
 }
 window.addEventListener('online', () => load());
 // the last touch, scroll, click or key on the page
@@ -358,11 +444,15 @@ let lastAct = 0, held = null, idleT = null;
 ['touchstart', 'touchmove', 'pointerdown', 'wheel', 'keydown'].forEach(t => document.addEventListener(t, () => { lastAct = Date.now(); }, { capture: true, passive: true }));
 document.addEventListener('scroll', () => { lastAct = Date.now(); }, { capture: true, passive: true });
 const userActive = () => Date.now() - lastAct < 2500 || DR || TP || CLD || LBD;
+// a text box is in use (card description, comment, rename…). The add-card box and search do not count:
+// a redraw keeps what is typed in them.
+const typing = () => { const a = document.activeElement;
+  return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'newcard' && a.id !== 'q'; };
 function waitIdle(){
   clearTimeout(idleT);
   idleT = setTimeout(() => {
     if (!held) return;
-    if (userActive() || composer || colMenuEl) { waitIdle(); return; }
+    if (userActive() || typing() || colMenuEl) { waitIdle(); return; }
     const h = held; held = null;
     if (edits !== h.e0 || pending > 0) { load(); return; }   // you changed something meanwhile: read again
     useData(h.d);
@@ -370,6 +460,7 @@ function waitIdle(){
 }
 function useData(d){
     const json = JSON.stringify(Object.assign({}, d, { loaded: '' }));
+    lastGood = Date.now(); loadedStamp = wantStamp;
     if (json === lastJson && S) { setState(); return; }      // nothing new: the screen is not touched
     lastJson = json;
     try { localStorage.setItem(DATA_KEY, JSON.stringify(d)); } catch (_) {}   // the next start shows this at once
@@ -415,7 +506,7 @@ function render(){
 }
 
 // ================================================================ board
-let composer = null;   // list id with the add-card box open
+let composer = null, composerFocus = false;   // list id with the add-card box open; focus it at the next draw
 function renderBoard(){
   const lists = colRows('list');
   let h = '';
@@ -430,8 +521,11 @@ function renderBoard(){
     h += col(l.name.replace('🚀', ''), filterOn() || query ? `${shown.length} / ${cards.length}` : cards.length, inner, foot, `data-list="${l.list_id}"`);
   });
   h += `<div class="addcol"><button class="key add" data-act="addlist">+ ADD LIST</button></div>`;
+  // a redraw keeps what is typed in the add-card box, and the phone keyboard only comes up when the box was in use
+  const old = $('newcard'), had = !!old && document.activeElement === old, typed = old ? old.value : '';
   setKeep($('board'), h);
-  if (composer) { const t = $('newcard'); if (t) t.focus(); }
+  if (composer) { const t = $('newcard'); if (t) { if (t !== old) t.value = typed; if (had || composerFocus) t.focus(); } }
+  composerFocus = false;
   drawFilter();
   needPics(S.cards.filter(c => c.cover_id).map(c => c.cover_id));
 }
@@ -532,7 +626,12 @@ function addCard(listId, title, top){
 document.addEventListener('submit', e => {
   const f = e.target.closest('form.composer'); if (!f) return;
   e.preventDefault();
-  const inp = f.querySelector('input'), c = addCard(f.dataset.l, inp.value);
+  const inp = f.querySelector('input');
+  // the same title is already on the board: say where, and add it only after ADD ANYWAY (or Enter again)
+  const same = sameCard(inp.value);
+  if (same && f.dataset.dup !== normTitle(inp.value)) { showDup(f, same, inp.value); inp.focus(); return; }
+  clearDup(f);
+  const c = addCard(f.dataset.l, inp.value);
   inp.value = ''; inp.focus();
   if (!c) return;
   const colEl = f.closest('.col'), box = colEl.querySelector('.cards');
@@ -541,6 +640,29 @@ document.addEventListener('submit', e => {
   box.scrollTop = box.scrollHeight;
   colEl.querySelector('.hdr .n').textContent = S.cards.filter(x => x.list_id === c.list_id).length;
 });
+// duplicate check for the add-card box (page 1.28)
+const normTitle = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function sameCard(title){
+  const n = normTitle(title); if (!n) return null;
+  return S.cards.find(c => normTitle(c.title) === n) || null;
+}
+function showDup(f, c, title){
+  clearDup(f);
+  f.dataset.dup = normTitle(title);
+  f.querySelector('input').insertAdjacentHTML('afterend', `<div class="dupnote">Already on the board:<br><b>"${esc(c.title)}"</b> in ${esc(listName(c.list_id).replace('🚀', '').trim())}<div class="row"><button class="key" type="button" data-act="dup-add">ADD ANYWAY</button><button class="key sm" type="button" data-act="dup-cancel">CANCEL</button></div></div>`);
+}
+// the + quick add and NEW CARD AT TOP ask in a small box instead
+function dupOK(title){ const c = sameCard(title); return !c || window.confirm(`Already on the board: "${c.title}" in ${listName(c.list_id).replace('🚀', '').trim()}.\n\nAdd it again?`); }
+function clearDup(f){ delete f.dataset.dup; const d = f.querySelector('.dupnote'); if (d) d.remove(); }
+document.addEventListener('input', e => { if (e.target.id === 'newcard') { const f = e.target.closest('form.composer'); if (f && f.dataset.dup !== undefined && normTitle(e.target.value) !== f.dataset.dup) clearDup(f); } });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="dup-add"],[data-act="dup-cancel"]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const f = b.closest('form.composer'); if (!f) return;
+  const inp = f.querySelector('input');
+  if (b.dataset.act === 'dup-add') f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  else { clearDup(f); inp.value = ''; inp.focus(); }
+}, true);
 function moveCard(id, listId, beforeId, quiet){
   const c = S.cards.find(x => x.card_id === id); if (!c) return;
   const from = c.list_id;
@@ -1523,7 +1645,7 @@ document.addEventListener('click', e => {
   if (act === 'fl-due') { const v = a.dataset.v; setFilter(Object.assign({}, FILT, { due: FILT.due.includes(v) ? FILT.due.filter(x => x !== v) : FILT.due.concat(v) })); return; }
   if (act === 'fl-open') { setFilter(Object.assign({}, FILT, { open: !FILT.open })); return; }
   if (act === 'fl-clear') { document.body.classList.remove('filtering'); setFilter({ labels: [], due: [], open: false }); return; }
-  if (act === 'qa-add') { const t = $('qa-t'); if (t && t.value.trim()) { addCard(inboxId(), t.value, true); closeColMenu(); render(); toast('Added to Inbox'); } return; }
+  if (act === 'qa-add') { const t = $('qa-t'); if (t && t.value.trim()) { if (!dupOK(t.value)) return; addCard(inboxId(), t.value, true); closeColMenu(); render(); toast('Added to Inbox'); } return; }
   if (act === 'qa-x') { closeColMenu(); return; }
   if (act === 'arcard') { const k = S.cards.find(x => x.card_id === a.dataset.id); if (k) archiveCard(k); return; }
   if (act === 'labtext') { if (o) openPanel(o.dataset.open, o.dataset.id); return; }   // labels on a card: open the card
@@ -1563,7 +1685,7 @@ document.addEventListener('click', e => {
   if (act === 'cm-copydo' && mc) { const keep = { check: $('cp-check').checked, labels: $('cp-labels').checked, desc: $('cp-desc').checked };
     const nm = $('cp-name').value.trim(), l = $('cp-list').value; closeColMenu(); copyCard(mc, nm, l, keep); return; }
   const lid = a.dataset.kind === 'list' ? a.dataset.id : null;
-  if (act === 'lm-top' && lid) { closeColMenu(); const t = window.prompt('Title of the new card (it goes at the top)'); if (t && t.trim()) { addCard(lid, t, true); render(); } return; }
+  if (act === 'lm-top' && lid) { closeColMenu(); const t = window.prompt('Title of the new card (it goes at the top)'); if (t && t.trim() && dupOK(t)) { addCard(lid, t, true); render(); } return; }
   if (act === 'lm-sort' && lid) { setMenu(['due', 'created', 'name'].map(by => `<button data-act="lm-sortdo" data-kind="list" data-id="${esc(lid)}" data-by="${by}">${by === 'due' ? 'DUE DATE' : by === 'created' ? 'DATE CREATED' : 'NAME'}</button>`).join('') + `<hr><button data-act="lm-back" data-kind="list" data-id="${esc(lid)}">◀ BACK</button>`); return; }
   if (act === 'lm-sortdo' && lid) { closeColMenu(); sortList(lid, a.dataset.by); return; }
   if (act === 'lm-moveall' && lid) { setMenu(S.lists.slice().sort(byOrder).filter(l => l.list_id !== lid).map(l => `<button data-act="lm-movealldo" data-kind="list" data-id="${esc(lid)}" data-to="${esc(l.list_id)}">${esc(l.name)}</button>`).join('') + `<hr><button data-act="lm-back" data-kind="list" data-id="${esc(lid)}">◀ BACK</button>`); return; }
@@ -1631,7 +1753,7 @@ document.addEventListener('click', e => {
     if (b) { openColMenu(b); colMenuEl.dataset.for = id; b.closest('.col').scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else closeColMenu();
     return;
   }
-  if (act === 'composer') { composer = a.dataset.l; renderBoard(); }
+  if (act === 'composer') { composer = a.dataset.l; composerFocus = true; renderBoard(); }
   if (act === 'nocomposer') { composer = null; renderBoard(); }
   if (act === 'addlist') {
     const name = window.prompt('Name of the new list'); if (!name || !name.trim()) return;
@@ -1963,36 +2085,53 @@ try { const o = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); if (o && o.c
     S.categories = S.categories.filter(k => !truthy(k.archived));
     { const live = new Set(S.lists.map(l => l.list_id)); S.cards = S.cards.filter(c => live.has(c.list_id)); }
     render(); restoreUI(); launch();
-    $('state').textContent = 'UPDATING…';
+    setState();
     const T = window.AMMO_T || (window.AMMO_T = {}); T.boardMs = Math.round(performance.now() - (T.t0 || 0)); T.board = 'device';
   } catch (e) { S = null; lastJson = ''; }
 })();
 load();
-// ---- live updates: while the page is in view it asks Google every 4 s if something changed,
+// ---- live updates (page 1.28): while the page is in view it asks Google every 4 s if something changed,
 // and at once when the page comes back into view or the window gets the focus.
-// With Code.gs 30 Nov 15:40 a change from any device (phone app or computer) is seen at the next check;
-// hand edits and Claude's edits are seen when Drive updates the Sheet's last-change time.
-// No reload while you are typing, dragging, or a save is still going out.
-// A failed check (no signal, a slow answer) does not stop the checks: the next one tries again.
-let stamp = null, stampOK = true, stampBusy = false;
-const busy = () => pending > 0 || composer || DR || TP || CLD || LBD || colDrag || colMenuEl || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+// A change counts as seen only when the new board has arrived: a read that fails is tried again at the next check.
+// The checks never stop for an open add-card box or a save (before 1.28 an open add-card box stopped them, so a
+// phone could show an old board for a day). New data waits only while you touch, drag or type in a text box.
+// A failed check waits a bit longer each time (4 s up to 1 minute) and the label says OFFLINE.
+let stampOK = true, stampBusy = false, stampFails = 0, nextCheck = 0, hiddenAt = 0;
+function checkFailed(){ stampFails++; nextCheck = Date.now() + Math.min(60000, 2000 * Math.pow(2, stampFails)); }
 function checkStamp(force){
-  if (!stampOK || stampBusy || document.visibilityState !== 'visible' || busy()) return;
+  if (!stampOK || stampBusy || document.visibilityState !== 'visible') return;
+  if (!force && Date.now() < nextCheck) return;
   stampBusy = true;
   RUNT(15000, 'getStamp').then(s => {
-    stampBusy = false;
-    const changed = stamp !== null && s !== stamp;
-    if ((changed || force) && busy()) return;   // try again on the next check, after the typing
-    stamp = s;
-    if (changed || force) load();
+    stampBusy = false; netDown = false;
+    if (loadBusy || held) { setState(); return; }    // a new board is on its way or waits for you to stop
+    if (force || s !== loadedStamp) {
+      wantStamp = s;
+      load().then(ok => { if (ok) { stampFails = 0; nextCheck = 0; } else if (!pending) checkFailed(); });
+    } else { stampFails = 0; nextCheck = 0; lastGood = Date.now(); setState(); }   // the board on screen is the newest
   }).catch(e => {
     stampBusy = false;
     // only a Code.gs without getStamp stops the checks (then the page reloads every 2 minutes)
-    if (/function not found|not a function|Not allowed/i.test(String(e && e.message || e))) stampOK = false;
+    if (/function not found|not a function|Not allowed/i.test(String(e && e.message || e))) { stampOK = false; return; }
+    checkFailed();
+    if (netErr(e)) { netDown = true; setState(); }
   });
 }
 setTimeout(() => checkStamp(false), 3000);
 setInterval(() => checkStamp(false), 4000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkStamp(true); });
+// back in view (phone app opened again, tab shown): show CHECKING… if it was away for a while, send waiting writes, check at once
+function backInView(){
+  if (hiddenAt && Date.now() - hiddenAt > 60000) { lastGood = 0; setState(); }
+  hiddenAt = 0; retryOut(); nextCheck = 0; checkStamp(true);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') backInView(); else hiddenAt = Date.now(); });
+window.addEventListener('pageshow', e => { if (e.persisted) { hiddenAt = hiddenAt || 1; backInView(); } });
 window.addEventListener('focus', () => checkStamp(false));
-setInterval(() => { if (!stampOK && !busy() && !open && document.visibilityState === 'visible') load(); }, 120000);
+// safety net: read the whole board every 5 minutes while in view (every 2 minutes with an old Code.gs without getStamp)
+let lastFull = Date.now();
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || typing()) return;
+  if (Date.now() - lastFull >= (stampOK ? 300000 : 120000)) { lastFull = Date.now(); load(); }
+}, 30000);
+// tap on the state label: send waiting writes now, or check the board now
+document.getElementById('state').addEventListener('click', () => { if (pending) retryOut(); else { nextCheck = 0; checkStamp(true); } });
