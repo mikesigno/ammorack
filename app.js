@@ -75,6 +75,8 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+// 1.31 TEXT EDITOR (mockup 2 picked 12 Dec 18:48): the description is edited in a real editor (bold, italic, underline,
+//      red/green/blue/normal colour, bullet list, clear) with the toolbar on the Description line. Line dots of 1.30 removed.
 // 1.30 DESCRIPTION FORMATTING (option B OK 12 Dec 18:38): B / red / green / blue / ✕ keys next to Description while
 //      editing (select text, tap; same again takes it off; Ctrl/⌘ B). In the normal view each line has three colour dots:
 //      one tap colours the whole line, tap again clears. Stored as plain text: **bold**, [red]…[/red], [green]…, [blue]….
@@ -86,7 +88,7 @@
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '1.30', PAGE_DATE = '12 Dec 2026 19:10';
+const PAGE_VERSION = '1.31', PAGE_DATE = '12 Dec 2026 19:00';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -217,48 +219,95 @@ function richText(s){
   const L = [];
   s = String(s || '').replace(/\[([^\]]*)\]\((https?:[^)\s]+)[^)]*\)/g, (m, a, u) => { L.push([u, a]); return '\u0001' + (L.length - 1) + '\u0002'; })
     .replace(/‌/g, '').replace(/^[ \t]*[-*] /gm, '• ');
-  return esc(s).replace(/\[(red|green|blue)\]([^\n]*?)\[\/\1\]/g, '<span class="tc-$1">$2</span>').replace(/\[\/?(?:red|green|blue)\]/g, '')
+  return esc(s).replace(/\[(red|green|blue)\]([^\n]*?)\[\/\1\]/g, '<span class="tc-$1">$2</span>').replace(/\[i\]([^\n]*?)\[\/i\]/g, '<i>$1</i>')
+               .replace(/\[u\]([^\n]*?)\[\/u\]/g, '<u>$1</u>').replace(/\[\/?(?:red|green|blue|i|u)\]/g, '')
                .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '').replace(/(https?:\/\/[^\s<\u0001]+)/g, u => chip(u.replace(/&amp;/g, '&')))
                .replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g, e => `<a href="${MAIL}${encodeURIComponent(e)}" target="_blank">${e}</a>`)
                .replace(/\u0001(\d+)\u0002/g, (m, i) => chip(L[i][0], L[i][1]));
 }
-// ---- description formatting (page 1.30): **bold** and [red]…[/red] [green]…[/green] [blue]…[/blue], kept as plain text
+// ---- description editor (page 1.31): a real text editor (what you see is what is saved). Still stored as plain
+// text in the Sheet: **bold**, [i]…[/i], [u]…[/u], [red]…[/red], [green]…[/green], [blue]…[/blue], "- " lists.
 const TCOL = ['red', 'green', 'blue'];
-const lineHead = l => (l.match(/^[ \t]*(?:[-*] )?/) || [''])[0];
-const lineColour = l => { const m = l.slice(lineHead(l).length).match(/^\[(red|green|blue)\]([^\n]*)\[\/\1\]$/); return m ? m[1] : ''; };
-// tap a dot: colour the whole line, or clear it when it already has that colour
-function setLineColour(text, n, col){
-  const L = String(text || '').split('\n'), l = L[n]; if (l === undefined) return text;
-  const h = lineHead(l), had = lineColour(l);
-  let body = l.slice(h.length); if (had) body = body.slice(had.length + 2, -(had.length + 3));
-  L[n] = h + (had === col ? body : `[${col}]${body}[/${col}]`);
-  return L.join('\n');
-}
-// the description in the card window: one row per line, with three colour dots in front
-function descHtml(text){
-  return String(text || '').split('\n').map((l, n) => {
-    if (!l.trim()) return '<div class="dl e"></div>';
-    const lc = lineColour(l);
-    return `<div class="dl"><span class="dots">${TCOL.map(k => `<i class="tc-${k}${lc === k ? ' on' : ''}" data-act="dcol" data-n="${n}" data-c="${k}" title="${lc === k ? 'Clear colour' : 'Colour this line ' + k}"></i>`).join('')}</span><span class="dt">${richText(l)}</span></div>`;
+const THEX = { red: '#F08A80', green: '#7DD69A', blue: '#8DBBF5' };
+// stored text -> editor HTML (one <div> per line; links stay as text so they can be edited)
+function edHtml(text){
+  return String(text || '').split('\n').map(l => {
+    let h = esc(l.replace(/^([ \t]*)[-*] /, '$1• '));
+    h = h.replace(/\[(red|green|blue)\]([^\n]*?)\[\/\1\]/g, (m, c, t) => `<font color="${THEX[c]}">${t}</font>`)
+         .replace(/\[i\]([^\n]*?)\[\/i\]/g, '<i>$1</i>').replace(/\[u\]([^\n]*?)\[\/u\]/g, '<u>$1</u>')
+         .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    return `<div>${h || '<br>'}</div>`;
   }).join('');
 }
-// buttons over the editor: wrap the selected text (or the line the cursor is on) in ** ** or a colour; same again takes it off
-function fmtDesc(kind){
-  const ta = $('f-desc'); if (!ta) return;
-  let a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
-  if (a === b) { a = v.lastIndexOf('\n', a - 1) + 1; b = v.indexOf('\n', b); if (b < 0) b = v.length; a += lineHead(v.slice(a, b)).length; }
-  const sel = v.slice(a, b);
-  let out;
-  if (kind === 'clear') out = sel.replace(/\*\*/g, '').replace(/\[\/?(?:red|green|blue)\]/g, '');
-  else {
-    const [o, c] = kind === 'bold' ? ['**', '**'] : [`[${kind}]`, `[/${kind}]`];
-    const mine = kind === 'bold' ? /\*\*/g : new RegExp(`\\[\\/?${kind}\\]`, 'g');
-    if (sel.includes(o)) out = sel.replace(mine, '');
-    else if (v.slice(a - o.length, a) === o && v.slice(b, b + c.length) === c) { a -= o.length; b += c.length; out = sel; }
-    else out = (kind === 'bold' ? sel : sel.replace(/\[\/?(?:red|green|blue)\]/g, '')).split('\n').map(x => x.trim() ? o + x + c : x).join('\n');
-  }
-  ta.focus(); ta.setRangeText(out, a, b, 'select'); fitDesc();
+// editor HTML -> stored text
+const rgbOf = c => { if (!c) return ''; const d = document.createElement('i'); d.style.color = c; document.body.appendChild(d); const r = getComputedStyle(d).color; d.remove(); return r; };
+let TRGB = null;
+function colName(el){
+  const c = el.getAttribute && (el.getAttribute('color') || el.style.color); if (!c) return null;
+  if (!TRGB) { TRGB = {}; TCOL.forEach(k => TRGB[rgbOf(THEX[k])] = k); }
+  return TRGB[rgbOf(c)] || '';
 }
+function edText(root){
+  const lines = []; let cur = [];
+  const nl = () => { lines.push(cur); cur = []; };
+  const walk = (n, f) => {
+    if (n.nodeType === 3) { if (n.nodeValue) cur.push(Object.assign({ t: n.nodeValue.replace(/ /g, ' ') }, f)); return; }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName;
+    if (tag === 'BR') { nl(); return; }
+    const block = /^(DIV|P|LI|H\d|BLOCKQUOTE|PRE)$/.test(tag);
+    if (block && cur.length) nl();
+    const g = Object.assign({}, f), fw = n.style && n.style.fontWeight;
+    if (tag === 'B' || tag === 'STRONG' || fw === 'bold' || Number(fw) >= 600) g.b = true;
+    if (tag === 'I' || tag === 'EM' || (n.style && n.style.fontStyle === 'italic')) g.i = true;
+    if (tag === 'U' || (n.style && /underline/.test(n.style.textDecoration || ''))) g.u = true;
+    const cn = colName(n); if (cn !== null) g.c = cn;
+    n.childNodes.forEach(k => walk(k, g));
+    if (block && cur.length) nl();
+  };
+  root.childNodes.forEach(k => walk(k, {}));
+  if (cur.length) nl();
+  const out = lines.map(runs => {
+    const m = [];   // merge neighbours with the same look
+    runs.forEach(r => { const l = m[m.length - 1]; if (l && l.b === r.b && l.i === r.i && l.u === r.u && l.c === r.c) l.t += r.t; else m.push(Object.assign({}, r)); });
+    return m.map(r => {
+      if (!r.t.trim()) return r.t;
+      const lead = r.t.match(/^\s*/)[0], tail = r.t.match(/\s*$/)[0]; let t = r.t.trim().replace(/\*\*/g, '*​*');
+      if (r.b) t = `**${t}**`; if (r.i) t = `[i]${t}[/i]`; if (r.u) t = `[u]${t}[/u]`; if (r.c) t = `[${r.c}]${t}[/${r.c}]`;
+      return lead + t + tail;
+    }).join('').replace(/^([ \t]*)• /, '$1- ');
+  });
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  return out.join('\n');
+}
+// toolbar keys
+function fmtDesc(kind){
+  const ed = $('f-desc'); if (!ed) return;
+  ed.focus();
+  document.execCommand('styleWithCSS', false, false);
+  if (kind === 'bold' || kind === 'italic' || kind === 'underline') document.execCommand(kind);
+  else if (THEX[kind]) document.execCommand('foreColor', false, THEX[kind]);
+  else if (kind === 'plain') document.execCommand('foreColor', false, rgbOf('var(--fig)') || '#E8EDF2');
+  else if (kind === 'clear') document.execCommand('removeFormat');
+  else if (kind === 'list') {
+    const sel = getSelection(); if (!sel.rangeCount) return;
+    const r = sel.getRangeAt(0);
+    [...ed.childNodes].forEach(n => { if (n.nodeType === 3 && n.nodeValue.trim()) { const d = document.createElement('div'); n.replaceWith(d); d.appendChild(n); } });
+    const rows = [...ed.children].filter(d => r.intersectsNode(d));
+    const all = rows.length && rows.every(d => d.textContent.startsWith('• '));
+    rows.forEach(d => {
+      if (all) { const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); let t, left = 2;
+        while (left && (t = w.nextNode())) { const k = Math.min(left, t.nodeValue.length); t.nodeValue = t.nodeValue.slice(k); left -= k; } }
+      else if (!d.textContent.startsWith('• ')) { if (d.firstChild && d.firstChild.nodeName === 'BR') d.firstChild.remove(); d.insertBefore(document.createTextNode('• '), d.firstChild); }
+    });
+  }
+  fmtState(); fitDesc();
+}
+function fmtState(){
+  const tb = $('fmtbar'); if (!tb) return;
+  tb.querySelectorAll('[data-k=bold],[data-k=italic],[data-k=underline]').forEach(k => { let on = false; try { on = document.queryCommandState(k.dataset.k); } catch (_) {} k.classList.toggle('on', on); });
+}
+document.addEventListener('selectionchange', () => { if (document.activeElement && document.activeElement.id === 'f-desc') fmtState(); });
 // after a save: bare web links in the text get their page title ([title](url)); fix(newText) stores it
 function fillTitles(text, fix){
   const bare = [], t = String(text || '');
@@ -490,7 +539,7 @@ const userActive = () => Date.now() - lastAct < 2500 || DR || TP || CLD || LBD;
 // a text box is in use (card description, comment, rename…). The add-card box and search do not count:
 // a redraw keeps what is typed in them.
 const typing = () => { const a = document.activeElement;
-  return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'newcard' && a.id !== 'q'; };
+  return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable) && a.id !== 'newcard' && a.id !== 'q'; };
 function waitIdle(){
   clearTimeout(idleT);
   idleT = setTimeout(() => {
@@ -1299,9 +1348,9 @@ function cardPanel(id){
     <div class="crow labrow"><div><div class="lab">Labels</div><div class="keys" id="cd-labs">${labRowHtml(c)}</div></div></div>
     <div class="keys ckeys"><button class="key sm" data-act="cd-add">+ ADD ▾</button><button class="key sm" data-act="cd-att">📎 ATTACHMENT</button></div>
     ${dateKey ? `<div class="crow"><div><div class="lab">${c.due ? 'Due date' : 'Dates'}</div><div class="keys">${dateKey}</div></div></div>` : ''}
-    <div class="sech"><span>☰ Description</span>${editing ? `<span class="fmt"><button class="key sm" data-act="dfmt" data-k="bold" title="Bold (Ctrl/⌘ B)"><b>B</b></button>${TCOL.map(k => `<button class="key sm" data-act="dfmt" data-k="${k}" title="${k}"><i class="tc-${k}"></i></button>`).join('')}<button class="key sm" data-act="dfmt" data-k="clear" title="Clear formatting">✕</button></span>` : c.description ? '<button class="key sm" data-act="editdesc">EDIT</button>' : ''}</div>
-    ${editing ? `<textarea id="f-desc" rows="8">${esc(c.description)}</textarea><div class="keys" style="margin-top:6px"><button class="key sm" data-act="savedesc">SAVE</button><button class="key sm" data-act="canceldesc">CANCEL</button><span class="sub" style="align-self:center">select text, then B or a colour · "- " lists work</span></div>`
-      : c.description ? `<div class="desc cdesc" data-act="editdesc">${descHtml(c.description)}</div>` : `<div class="dbox" data-act="editdesc">Add a more detailed description…</div>`}
+    <div class="sech dsech"><span>☰ Description</span>${editing ? `<div class="tb" id="fmtbar"><button data-act="dfmt" data-k="bold" title="Bold (Ctrl/⌘ B)"><b>B</b></button><button data-act="dfmt" data-k="italic" title="Italic (Ctrl/⌘ I)"><i>I</i></button><button data-act="dfmt" data-k="underline" title="Underline (Ctrl/⌘ U)"><u>U</u></button><span class="sep"></span>${TCOL.map(k => `<button data-act="dfmt" data-k="${k}" title="${k}"><span class="sw" style="background:${THEX[k]}"></span></button>`).join('')}<button data-act="dfmt" data-k="plain" title="Normal colour"><span class="sw nc"></span></button><span class="sep"></span><button data-act="dfmt" data-k="list" title="Bullet list">•&#8202;≡</button><button data-act="dfmt" data-k="clear" title="Clear formatting">T̸</button></div>` : c.description ? '<button class="key sm" data-act="editdesc">EDIT</button>' : ''}</div>
+    ${editing ? `<div id="f-desc" class="ed" contenteditable="true" spellcheck="true">${edHtml(c.description)}</div><div class="keys" style="margin-top:6px"><button class="key sm" data-act="savedesc">SAVE</button><button class="key sm" data-act="canceldesc">CANCEL</button></div>`
+      : c.description ? `<div class="desc cdesc" data-act="editdesc">${richText(c.description)}</div>`: `<div class="dbox" data-act="editdesc">Add a more detailed description…</div>`}
     ${c.email ? `<div class="sech"><span>✉ Email</span><a class="key sm" href="${MAIL}${encodeURIComponent(c.email)}" target="_blank" style="text-decoration:none">OPEN IN GMAIL</a></div>` : ''}
     ${groups.map(g => clHtml(id, g)).join('')}
     ${atts.length || c.cover_id || c.attachments || c.trello_url ? attHtml(c) : ''}
@@ -1334,17 +1383,18 @@ try { cardPanel.details = !!localStorage.getItem('ammo-details'); } catch (_) {}
 // description editor (page 1.29): the box fills the card window down to its bottom and grows with the text,
 // so it never scrolls inside; a long text makes the whole card window scroll instead.
 function fitDesc() {
-  const ta = $('f-desc'), bd = $('drb'); if (!ta || !bd) return;
-  ta.oninput = fitDesc;
-  ta.onkeydown = e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); fmtDesc('bold'); } };
-  bd.querySelectorAll('[data-act=dfmt]').forEach(k => k.onmousedown = ev => ev.preventDefault());
+  const ed = $('f-desc'), bd = $('drb'); if (!ed || !bd) return;
+  if (!ed.__wired) { ed.__wired = true;
+    try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (_) {}
+    ed.addEventListener('input', fitDesc);
+    ed.addEventListener('keyup', fmtState); ed.addEventListener('mouseup', fmtState);
+    ed.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
+    bd.querySelectorAll('#fmtbar button').forEach(k => k.onmousedown = ev => ev.preventDefault()); }
   const keep = bd.scrollTop, br = bd.getBoundingClientRect();
   const dr = bd.closest('.dr'), full = window.innerWidth <= 700 || !dr;
   const bottom = full ? window.innerHeight : Math.min(window.innerHeight, dr.getBoundingClientRect().top + window.innerHeight * 0.92);
-  const top = ta.getBoundingClientRect().top - br.top + keep;          // box top inside the scrolling body
-  const room = bottom - br.top - top - 64;                              // leave room for SAVE / CANCEL
-  ta.style.height = 'auto';
-  ta.style.height = Math.max(160, room, ta.scrollHeight + 2) + 'px';
+  const top = ed.getBoundingClientRect().top - br.top + keep;          // box top inside the scrolling body
+  ed.style.minHeight = Math.max(160, bottom - br.top - top - 64) + 'px'; // down to the window bottom, leave room for SAVE / CANCEL
   bd.scrollTop = keep;
 }
 window.addEventListener('resize', () => { if ($('f-desc')) fitDesc(); });
@@ -1824,12 +1874,10 @@ document.addEventListener('click', e => {
     S.lists.push(l); renderBoard(); save('addList', Object.assign({}, l));
   }
   if (act === 'label' && c) { toggleLabel(c, a.dataset.n); if (colMenuEl && colMenuEl.dataset.lab) setMenu(cdLabelsHtml(c)); }
-  if (act === 'editdesc' && c && !e.target.closest('a[href]')) { cardPanel.edit = c.card_id; cardPanel(c.card_id); $('f-desc').focus(); }
+  if (act === 'editdesc' && c && !e.target.closest('a[href]')) { cardPanel.edit = c.card_id; cardPanel(c.card_id); const ed = $('f-desc'); ed.focus(); const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
   if (act === 'dfmt' && c) { fmtDesc(a.dataset.k); return; }
-  if (act === 'dcol' && c) { const v = setLineColour(c.description, Number(a.dataset.n), a.dataset.c); if (v === c.description) return;
-    c.description = v; cardPanel(c.card_id); render(); save('updateCard', c.card_id, { description: v }); return; }
   if (act === 'canceldesc' && c) { cardPanel.edit = null; cardPanel(c.card_id); }
-  if (act === 'savedesc' && c) { c.description = $('f-desc').value; cardPanel.edit = null; cardPanel(c.card_id); render(); save('updateCard', c.card_id, { description: c.description });
+  if (act === 'savedesc' && c) { c.description = edText($('f-desc')); cardPanel.edit = null; cardPanel(c.card_id); render(); save('updateCard', c.card_id, { description: c.description });
     fillTitles(c.description, t => { c.description = t; save('updateCard', c.card_id, { description: t }); refreshCard(c.card_id); }); }
   if (act === 'tick') { const i = S.checklist.find(x => x.item_id === a.dataset.id); i.done = !truthy(i.done); cardPanel(open.id); render(); save('updateItem', i.item_id, { done: i.done }); }
   if (act === 'delitem') { closeColMenu(); const it = S.checklist.find(x => x.item_id === a.dataset.id); if (!it) return;
