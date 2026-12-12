@@ -311,6 +311,21 @@ body.cmodal .mbg{display:block}
 .dbox:hover{border-color:var(--hov)}
 .cdesc{cursor:text}
 textarea#f-desc{resize:none;overflow:hidden;line-height:1.45;display:block;width:calc(100% - 28px)}
+/* description formatting (page 1.30) */
+.tc-red{color:#F08A80}.tc-green{color:#7DD69A}.tc-blue{color:#8DBBF5}
+.fmt{display:flex;gap:4px;flex:0 0 auto}
+.fmt .key{min-width:30px;padding:0 6px}
+.fmt i,.dots i{display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;vertical-align:middle}
+.cdesc .dl{display:flex;gap:8px;align-items:baseline}
+.cdesc .dl.e{height:.9em}
+.cdesc .dt{flex:1;min-width:0}
+.cdesc .dots{flex:0 0 auto;display:inline-flex;gap:5px;opacity:.28;transition:opacity .12s;margin-left:-4px}
+.cdesc .dl:hover .dots{opacity:1}
+.dots i{width:11px;height:11px;cursor:pointer;opacity:.55}
+.dots i:hover,.dots i.on{opacity:1}
+.dots i.on{box-shadow:0 0 0 2px var(--win),0 0 0 3px currentColor}
+@media (pointer:coarse){.cdesc .dots{opacity:.7;gap:9px}.dots i{width:15px;height:15px}}
+
 .cright .cmt{margin:0 0 12px}
 .cright .when{font-size:11px;color:var(--dim);font-weight:400;margin-top:3px}
 .cright .when a{color:var(--cap);cursor:pointer;text-decoration:underline}
@@ -423,8 +438,8 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261212185000"></script>
-<script src="app.js?v=20261212185000"></script>
+<script src="api.js?v=20261212191000"></script>
+<script src="app.js?v=20261212191000"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>

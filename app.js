@@ -75,6 +75,9 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+// 1.30 DESCRIPTION FORMATTING (option B OK 12 Dec 18:38): B / red / green / blue / ✕ keys next to Description while
+//      editing (select text, tap; same again takes it off; Ctrl/⌘ B). In the normal view each line has three colour dots:
+//      one tap colours the whole line, tap again clears. Stored as plain text: **bold**, [red]…[/red], [green]…, [blue]….
 // 1.29 CARD WINDOW (12 Dec): the description editor fills the window and grows with the text (no scrolling inside the
 //      box); comments and activity newest first also within the same minute.
 // 1.28 TRUSTED SYNC (OK 8 Dec 15:15): the checks for new data no longer stop while the add-card box is open (an open box
@@ -83,7 +86,7 @@
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '1.29', PAGE_DATE = '12 Dec 2026 18:50';
+const PAGE_VERSION = '1.30', PAGE_DATE = '12 Dec 2026 19:10';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -214,9 +217,47 @@ function richText(s){
   const L = [];
   s = String(s || '').replace(/\[([^\]]*)\]\((https?:[^)\s]+)[^)]*\)/g, (m, a, u) => { L.push([u, a]); return '\u0001' + (L.length - 1) + '\u0002'; })
     .replace(/‌/g, '').replace(/^[ \t]*[-*] /gm, '• ');
-  return esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '').replace(/(https?:\/\/[^\s<\u0001]+)/g, u => chip(u.replace(/&amp;/g, '&')))
+  return esc(s).replace(/\[(red|green|blue)\]([^\n]*?)\[\/\1\]/g, '<span class="tc-$1">$2</span>').replace(/\[\/?(?:red|green|blue)\]/g, '')
+               .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '').replace(/(https?:\/\/[^\s<\u0001]+)/g, u => chip(u.replace(/&amp;/g, '&')))
                .replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g, e => `<a href="${MAIL}${encodeURIComponent(e)}" target="_blank">${e}</a>`)
                .replace(/\u0001(\d+)\u0002/g, (m, i) => chip(L[i][0], L[i][1]));
+}
+// ---- description formatting (page 1.30): **bold** and [red]…[/red] [green]…[/green] [blue]…[/blue], kept as plain text
+const TCOL = ['red', 'green', 'blue'];
+const lineHead = l => (l.match(/^[ \t]*(?:[-*] )?/) || [''])[0];
+const lineColour = l => { const m = l.slice(lineHead(l).length).match(/^\[(red|green|blue)\]([^\n]*)\[\/\1\]$/); return m ? m[1] : ''; };
+// tap a dot: colour the whole line, or clear it when it already has that colour
+function setLineColour(text, n, col){
+  const L = String(text || '').split('\n'), l = L[n]; if (l === undefined) return text;
+  const h = lineHead(l), had = lineColour(l);
+  let body = l.slice(h.length); if (had) body = body.slice(had.length + 2, -(had.length + 3));
+  L[n] = h + (had === col ? body : `[${col}]${body}[/${col}]`);
+  return L.join('\n');
+}
+// the description in the card window: one row per line, with three colour dots in front
+function descHtml(text){
+  return String(text || '').split('\n').map((l, n) => {
+    if (!l.trim()) return '<div class="dl e"></div>';
+    const lc = lineColour(l);
+    return `<div class="dl"><span class="dots">${TCOL.map(k => `<i class="tc-${k}${lc === k ? ' on' : ''}" data-act="dcol" data-n="${n}" data-c="${k}" title="${lc === k ? 'Clear colour' : 'Colour this line ' + k}"></i>`).join('')}</span><span class="dt">${richText(l)}</span></div>`;
+  }).join('');
+}
+// buttons over the editor: wrap the selected text (or the line the cursor is on) in ** ** or a colour; same again takes it off
+function fmtDesc(kind){
+  const ta = $('f-desc'); if (!ta) return;
+  let a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
+  if (a === b) { a = v.lastIndexOf('\n', a - 1) + 1; b = v.indexOf('\n', b); if (b < 0) b = v.length; a += lineHead(v.slice(a, b)).length; }
+  const sel = v.slice(a, b);
+  let out;
+  if (kind === 'clear') out = sel.replace(/\*\*/g, '').replace(/\[\/?(?:red|green|blue)\]/g, '');
+  else {
+    const [o, c] = kind === 'bold' ? ['**', '**'] : [`[${kind}]`, `[/${kind}]`];
+    const mine = kind === 'bold' ? /\*\*/g : new RegExp(`\\[\\/?${kind}\\]`, 'g');
+    if (sel.includes(o)) out = sel.replace(mine, '');
+    else if (v.slice(a - o.length, a) === o && v.slice(b, b + c.length) === c) { a -= o.length; b += c.length; out = sel; }
+    else out = (kind === 'bold' ? sel : sel.replace(/\[\/?(?:red|green|blue)\]/g, '')).split('\n').map(x => x.trim() ? o + x + c : x).join('\n');
+  }
+  ta.focus(); ta.setRangeText(out, a, b, 'select'); fitDesc();
 }
 // after a save: bare web links in the text get their page title ([title](url)); fix(newText) stores it
 function fillTitles(text, fix){
@@ -1258,9 +1299,9 @@ function cardPanel(id){
     <div class="crow labrow"><div><div class="lab">Labels</div><div class="keys" id="cd-labs">${labRowHtml(c)}</div></div></div>
     <div class="keys ckeys"><button class="key sm" data-act="cd-add">+ ADD ▾</button><button class="key sm" data-act="cd-att">📎 ATTACHMENT</button></div>
     ${dateKey ? `<div class="crow"><div><div class="lab">${c.due ? 'Due date' : 'Dates'}</div><div class="keys">${dateKey}</div></div></div>` : ''}
-    <div class="sech"><span>☰ Description</span>${c.description && !editing ? '<button class="key sm" data-act="editdesc">EDIT</button>' : ''}</div>
-    ${editing ? `<textarea id="f-desc" rows="8">${esc(c.description)}</textarea><div class="keys" style="margin-top:6px"><button class="key sm" data-act="savedesc">SAVE</button><button class="key sm" data-act="canceldesc">CANCEL</button><span class="sub" style="align-self:center">**bold** and "- " lists work</span></div>`
-      : c.description ? `<div class="desc cdesc" data-act="editdesc">${richText(c.description)}</div>` : `<div class="dbox" data-act="editdesc">Add a more detailed description…</div>`}
+    <div class="sech"><span>☰ Description</span>${editing ? `<span class="fmt"><button class="key sm" data-act="dfmt" data-k="bold" title="Bold (Ctrl/⌘ B)"><b>B</b></button>${TCOL.map(k => `<button class="key sm" data-act="dfmt" data-k="${k}" title="${k}"><i class="tc-${k}"></i></button>`).join('')}<button class="key sm" data-act="dfmt" data-k="clear" title="Clear formatting">✕</button></span>` : c.description ? '<button class="key sm" data-act="editdesc">EDIT</button>' : ''}</div>
+    ${editing ? `<textarea id="f-desc" rows="8">${esc(c.description)}</textarea><div class="keys" style="margin-top:6px"><button class="key sm" data-act="savedesc">SAVE</button><button class="key sm" data-act="canceldesc">CANCEL</button><span class="sub" style="align-self:center">select text, then B or a colour · "- " lists work</span></div>`
+      : c.description ? `<div class="desc cdesc" data-act="editdesc">${descHtml(c.description)}</div>` : `<div class="dbox" data-act="editdesc">Add a more detailed description…</div>`}
     ${c.email ? `<div class="sech"><span>✉ Email</span><a class="key sm" href="${MAIL}${encodeURIComponent(c.email)}" target="_blank" style="text-decoration:none">OPEN IN GMAIL</a></div>` : ''}
     ${groups.map(g => clHtml(id, g)).join('')}
     ${atts.length || c.cover_id || c.attachments || c.trello_url ? attHtml(c) : ''}
@@ -1295,6 +1336,8 @@ try { cardPanel.details = !!localStorage.getItem('ammo-details'); } catch (_) {}
 function fitDesc() {
   const ta = $('f-desc'), bd = $('drb'); if (!ta || !bd) return;
   ta.oninput = fitDesc;
+  ta.onkeydown = e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); fmtDesc('bold'); } };
+  bd.querySelectorAll('[data-act=dfmt]').forEach(k => k.onmousedown = ev => ev.preventDefault());
   const keep = bd.scrollTop, br = bd.getBoundingClientRect();
   const dr = bd.closest('.dr'), full = window.innerWidth <= 700 || !dr;
   const bottom = full ? window.innerHeight : Math.min(window.innerHeight, dr.getBoundingClientRect().top + window.innerHeight * 0.92);
@@ -1782,6 +1825,9 @@ document.addEventListener('click', e => {
   }
   if (act === 'label' && c) { toggleLabel(c, a.dataset.n); if (colMenuEl && colMenuEl.dataset.lab) setMenu(cdLabelsHtml(c)); }
   if (act === 'editdesc' && c && !e.target.closest('a[href]')) { cardPanel.edit = c.card_id; cardPanel(c.card_id); $('f-desc').focus(); }
+  if (act === 'dfmt' && c) { fmtDesc(a.dataset.k); return; }
+  if (act === 'dcol' && c) { const v = setLineColour(c.description, Number(a.dataset.n), a.dataset.c); if (v === c.description) return;
+    c.description = v; cardPanel(c.card_id); render(); save('updateCard', c.card_id, { description: v }); return; }
   if (act === 'canceldesc' && c) { cardPanel.edit = null; cardPanel(c.card_id); }
   if (act === 'savedesc' && c) { c.description = $('f-desc').value; cardPanel.edit = null; cardPanel(c.card_id); render(); save('updateCard', c.card_id, { description: c.description });
     fillTitles(c.description, t => { c.description = t; save('updateCard', c.card_id, { description: t }); refreshCard(c.card_id); }); }
