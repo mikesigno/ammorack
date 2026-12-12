@@ -301,25 +301,25 @@ body.cmodal .mbg{display:block}
 .lab{font-size:11px;color:var(--cap);margin-bottom:5px;font-weight:700}
 .sech{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-size:14px}
 .sech>span{flex:1}
-.cleft>.desc,.cleft>.dbox,.cleft>textarea#f-desc,.cleft>.keys,.cleft>.win{margin-left:28px}
+.cleft>.desc,.cleft>.dbox,.cleft>#f-desc,.cleft>.keys,.cleft>.win{margin-left:28px}
 .dbox{background:var(--scr);border:1px solid var(--line);border-radius:4px;padding:10px;min-height:56px;font-size:13px;font-weight:400;color:var(--dim);cursor:text}
 .dbox:hover{border-color:var(--hov)}
 .cdesc{cursor:text}
-textarea#f-desc{resize:none;overflow:hidden;line-height:1.45;display:block;width:calc(100% - 28px)}
-/* description formatting (page 1.30) */
+
+/* description editor (page 1.31) */
 .tc-red{color:#F08A80}.tc-green{color:#7DD69A}.tc-blue{color:#8DBBF5}
-.fmt{display:flex;gap:4px;flex:0 0 auto}
-.fmt .key{min-width:30px;padding:0 6px}
-.fmt i,.dots i{display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;vertical-align:middle}
-.cdesc .dl{display:flex;gap:8px;align-items:baseline}
-.cdesc .dl.e{height:.9em}
-.cdesc .dt{flex:1;min-width:0}
-.cdesc .dots{flex:0 0 auto;display:inline-flex;gap:5px;opacity:.28;transition:opacity .12s;margin-left:-4px}
-.cdesc .dl:hover .dots{opacity:1}
-.dots i{width:11px;height:11px;cursor:pointer;opacity:.55}
-.dots i:hover,.dots i.on{opacity:1}
-.dots i.on{box-shadow:0 0 0 2px var(--win),0 0 0 3px currentColor}
-@media (pointer:coarse){.cdesc .dots{opacity:.7;gap:9px}.dots i{width:15px;height:15px}}
+.dsech{flex-wrap:wrap}
+.dsech .tb{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.dsech .tb button{all:unset;box-sizing:border-box;cursor:pointer;min-width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:var(--fig);font-size:15px;font-family:Georgia,"Times New Roman",serif}
+.dsech .tb button[data-k=list],.dsech .tb button[data-k=clear]{font-family:inherit}
+.dsech .tb button:hover{background:rgba(255,255,255,.08)}
+.dsech .tb button.on{background:rgba(255,255,255,.16)}
+.dsech .tb .sep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.dsech .tb .sw{width:16px;height:16px;border-radius:50%;display:inline-block}
+.dsech .tb .sw.nc{border:2px solid var(--fig);box-sizing:border-box}
+#f-desc.ed{background:var(--scr);border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-weight:400;font-size:13.5px;line-height:1.55;color:var(--fig);outline:none;overflow-wrap:anywhere;cursor:text}
+#f-desc.ed:focus{border-color:var(--hov)}
+#f-desc.ed b{font-weight:700}
 
 .cright .cmt{margin:0 0 12px}
 .cright .when{font-size:11px;color:var(--dim);font-weight:400;margin-top:3px}
@@ -358,9 +358,8 @@ body.cmodal .qadd,body.cmodal .zoom{display:none}
   .cgrid{grid-template-columns:1fr}
   .cright{border-left:0;border-top:1px solid var(--line)}
   .cleft{padding:14px}
-  .ckeys,.crow,.cleft>.desc,.cleft>.dbox,.cleft>textarea#f-desc,.cleft>.keys,.cleft>.win{margin-left:0}
+  .ckeys,.crow,.cleft>.desc,.cleft>.dbox,.cleft>#f-desc,.cleft>.keys,.cleft>.win{margin-left:0}
   .dr.modal .ttl{font-size:20px}
-  textarea#f-desc{width:100%}
 }
 .cmenu .lrow em{font-style:normal;color:var(--dim);font-size:11px;margin-left:10px}
 .cmenu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
