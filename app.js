@@ -75,13 +75,15 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+// 1.29 CARD WINDOW (12 Dec): the description editor fills the window and grows with the text (no scrolling inside the
+//      box); comments and activity newest first also within the same minute.
 // 1.28 TRUSTED SYNC (OK 8 Dec 15:15): the checks for new data no longer stop while the add-card box is open (an open box
 //      could keep a phone on an old board for a day). A change counts as seen only when the new board has arrived,
 //      one read at a time with a time limit, so a lost or late answer cannot leave or bring back an old board.
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '1.28', PAGE_DATE = '8 Dec 2026 15:40';
+const PAGE_VERSION = '1.29', PAGE_DATE = '12 Dec 2026 18:50';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -1237,12 +1239,14 @@ function cardPanel(id){
   const groups = clGroups(id).filter(g => g.items.length || ex.includes(g.key));
   const atts = (S.attachments || []).filter(a => a.card_id === id);
   // feed on the right: comments, plus activity when "Show details" is on
-  const feed = S.comments.filter(x => x.card_id === id).map(x => ({ k: 'c', date: String(x.date || ''), x }));
+  // newest on top. Dates only have minutes, so two lines in the same minute keep their Sheet order reversed
+  // (a later row is newer). Page 1.29: before, same-minute comments showed oldest first.
+  const feed = S.comments.filter(x => x.card_id === id).map((x, i) => ({ k: 'c', date: String(x.date || ''), x, i }));
   if (cardPanel.details) {
-    (S.activity || []).filter(a => a.card_id === id).forEach(a => feed.push({ k: 'a', date: String(a.date || ''), x: a }));
-    if (c.created) feed.push({ k: 'a', date: String(c.created), x: { text: 'card created' } });
+    (S.activity || []).filter(a => a.card_id === id).forEach((a, i) => feed.push({ k: 'a', date: String(a.date || ''), x: a, i }));
+    if (c.created) feed.push({ k: 'a', date: String(c.created), x: { text: 'card created' }, i: -1 });
   }
-  feed.sort((a, b) => b.date.localeCompare(a.date));
+  feed.sort((a, b) => b.date.localeCompare(a.date) || (a.k === b.k ? b.i - a.i : a.k === 'c' ? -1 : 1));
   const ds = dueState(c);
   const dateKey = c.due
     ? `<button class="key sm dk ${ds}" data-act="cd-dates">${esc(dueText(c.due))}${c.due_time ? ', ' + esc(c.due_time) : ''}${c.repeat ? ' ↻' : ''}${c.remind ? ' ⏰' : ''}${truthy(c.complete) ? ' · DONE' : ''} ▾</button>`
@@ -1272,6 +1276,7 @@ function cardPanel(id){
       : `<div class="cmt"><div class="desc">${richText(f.x.text)}</div><div class="when">${esc(f.date)} · <a data-act="cedit" data-id="${esc(f.x.comment_id)}">Edit</a> · <a data-act="cdel" data-id="${esc(f.x.comment_id)}">Delete</a></div></div>`).join('')}
   </div></div>`;
   if (c.cover_id) { needPics([c.cover_id]); sharpenCover(c); }
+  if (editing) fitDesc();
   const t = $('f-title'); const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }; requestAnimationFrame(fit);
   t.oninput = fit;
   t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } };
@@ -1285,6 +1290,21 @@ function cardPanel(id){
     const again = [...$('drb').querySelectorAll('.ci-add')].find(x => x.dataset.cl === k); if (again) again.focus(); });
 }
 try { cardPanel.details = !!localStorage.getItem('ammo-details'); } catch (_) {}
+// description editor (page 1.29): the box fills the card window down to its bottom and grows with the text,
+// so it never scrolls inside; a long text makes the whole card window scroll instead.
+function fitDesc() {
+  const ta = $('f-desc'), bd = $('drb'); if (!ta || !bd) return;
+  ta.oninput = fitDesc;
+  const keep = bd.scrollTop, br = bd.getBoundingClientRect();
+  const dr = bd.closest('.dr'), full = window.innerWidth <= 700 || !dr;
+  const bottom = full ? window.innerHeight : Math.min(window.innerHeight, dr.getBoundingClientRect().top + window.innerHeight * 0.92);
+  const top = ta.getBoundingClientRect().top - br.top + keep;          // box top inside the scrolling body
+  const room = bottom - br.top - top - 64;                              // leave room for SAVE / CANCEL
+  ta.style.height = 'auto';
+  ta.style.height = Math.max(160, room, ta.scrollHeight + 2) + 'px';
+  bd.scrollTop = keep;
+}
+window.addEventListener('resize', () => { if ($('f-desc')) fitDesc(); });
 const la = r => r ? (r.right !== undefined ? { x: r.left, y: r.bottom + 4 } : r) : { x: 20, y: 80 };   // box under the key, left edge on the key
 // small boxes that open from the card window keys
 function cdLabelsHtml(c){
