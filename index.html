@@ -310,6 +310,7 @@ body.cmodal .mbg{display:block}
 .dbox{background:var(--scr);border:1px solid var(--line);border-radius:4px;padding:10px;min-height:56px;font-size:13px;font-weight:400;color:var(--dim);cursor:text}
 .dbox:hover{border-color:var(--hov)}
 .cdesc{cursor:text}
+textarea#f-desc{resize:none;overflow:hidden;line-height:1.45;display:block;width:calc(100% - 28px)}
 .cright .cmt{margin:0 0 12px}
 .cright .when{font-size:11px;color:var(--dim);font-weight:400;margin-top:3px}
 .cright .when a{color:var(--cap);cursor:pointer;text-decoration:underline}
@@ -349,6 +350,7 @@ body.cmodal .qadd,body.cmodal .zoom{display:none}
   .cleft{padding:14px}
   .ckeys,.crow,.cleft>.desc,.cleft>.dbox,.cleft>textarea#f-desc,.cleft>.keys,.cleft>.win{margin-left:0}
   .dr.modal .ttl{font-size:20px}
+  textarea#f-desc{width:100%}
 }
 .cmenu .lrow em{font-style:normal;color:var(--dim);font-size:11px;margin-left:10px}
 .cmenu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
@@ -421,8 +423,8 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261208154000"></script>
-<script src="app.js?v=20261208154000"></script>
+<script src="api.js?v=20261212185000"></script>
+<script src="app.js?v=20261212185000"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
