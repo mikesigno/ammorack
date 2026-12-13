@@ -437,8 +437,23 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261212190000"></script>
-<script src="app.js?v=20261212190000"></script>
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+<script src="api.js?v=20261213114500"></script>
+<script src="app.js?v=20261213114500"></script>
+<script>
+// page 1.32: look for a new version when the app comes back into view and every 10 minutes; when one is
+// installed, the page reloads itself to it (as soon as nothing is being typed or saved)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+    var up = function () { reg.update().catch(function () {}); };
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') up(); });
+    setInterval(up, 600000);
+  }).catch(function () {});
+  var hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadSW) { hadSW = true; return; }          // first install: the page is already the newest
+    if (window.ammoReloadSoon) window.ammoReloadSoon(); else location.reload();
+  });
+}
+</script>
 </body>
 </html>
