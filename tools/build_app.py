@@ -33,7 +33,22 @@ window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' +
 </script>
 <script src="api.js?v=%(s)s"></script>
 <script src="app.js?v=%(s)s"></script>
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>''' % {'s': stamp}
+<script>
+// page 1.32: look for a new version when the app comes back into view and every 10 minutes; when one is
+// installed, the page reloads itself to it (as soon as nothing is being typed or saved)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+    var up = function () { reg.update().catch(function () {}); };
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') up(); });
+    setInterval(up, 600000);
+  }).catch(function () {});
+  var hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadSW) { hadSW = true; return; }          // first install: the page is already the newest
+    if (window.ammoReloadSoon) window.ammoReloadSoon(); else location.reload();
+  });
+}
+</script>''' % {'s': stamp}
 html = html[:a] + loader + html[b:]
 os.makedirs(out, exist_ok=True)
 open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(html)

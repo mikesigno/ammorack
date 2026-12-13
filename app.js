@@ -75,6 +75,10 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+// 1.32 PHONE UPDATES (13 Dec): the phone app was still running an old page (label SAVED without a time = before 1.28,
+//      whose open add-card box stopped all checks). Now a new version is fetched straight from GitHub (no old copy
+//      from the browser cache), looked for when the app comes back into view and every 10 min, and the open page
+//      reloads itself to it. Watchdog: a board not checked for 90 s while in view is checked at once.
 // 1.31 TEXT EDITOR (mockup 2 picked 12 Dec 18:48): the description is edited in a real editor (bold, italic, underline,
 //      red/green/blue/normal colour, bullet list, clear) with the toolbar on the Description line. Line dots of 1.30 removed.
 // 1.30 DESCRIPTION FORMATTING (option B OK 12 Dec 18:38): B / red / green / blue / ✕ keys next to Description while
@@ -88,7 +92,7 @@
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '1.31', PAGE_DATE = '12 Dec 2026 19:00';
+const PAGE_VERSION = '1.32', PAGE_DATE = '13 Dec 2026 11:45';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -2247,5 +2251,17 @@ setInterval(() => {
   if (document.visibilityState !== 'visible' || typing()) return;
   if (Date.now() - lastFull >= (stampOK ? 300000 : 120000)) { lastFull = Date.now(); load(); }
 }, 30000);
+// page 1.32: a new version was installed (see index.html): reload to it once nothing is being typed, dragged or saved
+window.ammoReloadSoon = function () {
+  toast('New version: updating…');
+  const go = () => { if (pending || typing() || userActive() || cardPanel.edit) { setTimeout(go, 1500); return; }
+    try { saveUI(); } catch (_) {} location.reload(); };
+  setTimeout(go, 800);
+};
+// watchdog: while in view, the board must have been checked in the last 90 s; if not, check now
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || stampBusy || loadBusy || pending) return;
+  if (lastGood && Date.now() - lastGood > 90000) { nextCheck = 0; stampFails = 0; checkStamp(true); }
+}, 15000);
 // tap on the state label: send waiting writes now, or check the board now
 document.getElementById('state').addEventListener('click', () => { if (pending) retryOut(); else { nextCheck = 0; checkStamp(true); } });
