@@ -1,7 +1,7 @@
 // Ammorack app: keeps the page files on the device, so the app opens at once (also with no signal).
 // Every open uses the stored files and gets the new ones in the background. When a new version is published,
 // this file changes, the phone installs it and the open page reloads itself to the new version (page 1.32).
-var CACHE = 'ammo-1.32-20261213114500';
+var CACHE = 'ammo-9.99-x';
 var FILES = ['./', 'index.html', 'app.js', 'api.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon-96.png'];
 self.addEventListener('install', function (e) {
   // cache: 'reload' = straight from GitHub, never an old copy from the browser's own cache (before 1.32 a new

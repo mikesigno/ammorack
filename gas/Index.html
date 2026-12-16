@@ -148,6 +148,8 @@ textarea{resize:vertical;line-height:1.4}
 .dr .hd{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}
 .dr .hd .hdr{flex:1}
 .dr .bd{flex:1;overflow-y:auto;padding:0 14px 14px}
+/* page 1.33: no scroll anchoring, so a redraw never moves the card window or a column */
+.dr .bd,.cards,.board{overflow-anchor:none}
 .win{background:var(--win);border-radius:4px;padding:12px;margin-bottom:10px}
 .win>.hdr{margin-bottom:8px}
 .ttl{font-size:20px;font-weight:700;background:transparent;border-color:transparent;padding:2px 4px;resize:none;overflow:hidden}
