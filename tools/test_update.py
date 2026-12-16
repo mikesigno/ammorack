@@ -26,7 +26,7 @@ with sync_playwright() as p:
     # publish a new version
     for f in ['app.js', 'sw.js']:
         s = open(f'{D}/{f}').read()
-        s = s.replace("PAGE_VERSION = '1.32'", "PAGE_VERSION = '9.99'").replace('ammo-1.32-20261213114500', 'ammo-9.99-x')
+        s = s.replace("PAGE_VERSION = '1.33'", "PAGE_VERSION = '9.99'").replace('ammo-1.33-20261216023000', 'ammo-9.99-x')
         open(f'{D}/{f}', 'w').write(s)
     pg.evaluate("Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
     v = None

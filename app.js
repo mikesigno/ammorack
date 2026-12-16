@@ -75,6 +75,9 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+// 1.33 NO JUMPS (16 Dec): an action on an open card (label, move, tick, …) or new data from Google redraws the card
+//      window and the board; both now stay exactly where they were (Chrome's scroll anchoring off, scroll put back
+//      after the phone lays the page out). Before, the window could move after each action on the phone.
 // 1.32 PHONE UPDATES (13 Dec): the phone app was still running an old page (label SAVED without a time = before 1.28,
 //      whose open add-card box stopped all checks). Now a new version is fetched straight from GitHub (no old copy
 //      from the browser cache), looked for when the app comes back into view and every 10 min, and the open page
@@ -92,7 +95,7 @@
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '1.32', PAGE_DATE = '13 Dec 2026 11:45';
+const PAGE_VERSION = '9.99', PAGE_DATE = '16 Dec 2026 02:30';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -333,7 +336,10 @@ function setKeep(el, h){
   const left = el.scrollLeft, tops = [...el.querySelectorAll('.col')].map(c => { const b = c.querySelector('.cards'); return b ? b.scrollTop : 0; });
   el.innerHTML = h;
   el.scrollLeft = left;
-  el.querySelectorAll('.col').forEach((c, i) => { const b = c.querySelector('.cards'); if (b && tops[i]) b.scrollTop = tops[i]; });
+  const put = () => { el.scrollLeft = left; el.querySelectorAll('.col').forEach((c, i) => { const b = c.querySelector('.cards'); if (b && tops[i]) b.scrollTop = tops[i]; }); };
+  put();
+  // page 1.33: again after the phone has laid the new columns out, unless you scrolled meanwhile
+  const t0 = lastInput; requestAnimationFrame(() => { if (lastInput === t0 && !DR) put(); });
 }
 function col(title, n, inner, foot, attrs){
   // Board lists and Components columns get the ⋯ menu and a draggable header
@@ -536,8 +542,8 @@ function load(){
 }
 window.addEventListener('online', () => load());
 // the last touch, scroll, click or key on the page
-let lastAct = 0, held = null, idleT = null;
-['touchstart', 'touchmove', 'pointerdown', 'wheel', 'keydown'].forEach(t => document.addEventListener(t, () => { lastAct = Date.now(); }, { capture: true, passive: true }));
+let lastAct = 0, lastInput = 0, held = null, idleT = null;
+['touchstart', 'touchmove', 'pointerdown', 'wheel', 'keydown'].forEach(t => document.addEventListener(t, () => { lastAct = lastInput = Date.now(); }, { capture: true, passive: true }));
 document.addEventListener('scroll', () => { lastAct = Date.now(); }, { capture: true, passive: true });
 const userActive = () => Date.now() - lastAct < 2500 || DR || TP || CLD || LBD;
 // a text box is in use (card description, comment, rename…). The add-card box and search do not count:
@@ -1309,7 +1315,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 
 // ================================================================ detail panel
 const dr = $('dr');
-function closePanel(){ dr.classList.remove('open'); document.body.classList.remove('cmodal'); closeColMenu(); open = null; saveUI(); }
+function closePanel(){ delete $('drb').dataset.card; dr.classList.remove('open'); document.body.classList.remove('cmodal'); closeColMenu(); open = null; saveUI(); }
 // the card window is a big window in the middle; every other panel stays at the side
 function sideMode(){ { const da = $('dra'); if (da) da.style.display = ''; } dr.classList.remove('modal'); document.body.classList.remove('cmodal'); $('drh').classList.remove('plain'); $('drx').textContent = 'CLOSE'; }
 function openPanel(type, id){
@@ -1324,6 +1330,9 @@ function openPanel(type, id){
 }
 function cardPanel(id){
   const c = S.cards.find(x => x.card_id === id); if (!c) return closePanel();
+  // page 1.33: a redraw of the card that is already open keeps the card window exactly where it was
+  // (a label, a move, a tick or a new answer from Google redraws the window); another card opens at the top
+  const bdy = $('drb'), same = bdy.dataset.card === id && dr.classList.contains('open'), top0 = same ? bdy.scrollTop : 0;
   dr.classList.add('modal'); document.body.classList.add('cmodal');
   $('drh').innerHTML = `<button class="key sm lk" data-act="cd-list">${esc(listName(c.list_id))} ▾</button>`;
   $('drh').classList.add('plain'); $('drx').textContent = '×';
@@ -1369,9 +1378,12 @@ function cardPanel(id){
       ? `<div class="cmt"><textarea id="f-cedit" rows="3">${esc(f.x.text)}</textarea><div class="keys" style="margin-top:4px"><button class="key sm" data-act="csave" data-id="${esc(f.x.comment_id)}">SAVE</button><button class="key sm" data-act="ccancel">CANCEL</button></div></div>`
       : `<div class="cmt"><div class="desc">${richText(f.x.text)}</div><div class="when">${esc(f.date)} · <a data-act="cedit" data-id="${esc(f.x.comment_id)}">Edit</a> · <a data-act="cdel" data-id="${esc(f.x.comment_id)}">Delete</a></div></div>`).join('')}
   </div></div>`;
+  bdy.dataset.card = id; bdy.scrollTop = top0;
   if (c.cover_id) { needPics([c.cover_id]); sharpenCover(c); }
   if (editing) fitDesc();
-  const t = $('f-title'); const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }; requestAnimationFrame(fit);
+  const t = $('f-title');
+  const fit = () => { const k = bdy.scrollTop; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; bdy.scrollTop = k; };
+  fit(); requestAnimationFrame(() => { if (t.isConnected) fit(); });
   t.oninput = fit;
   t.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } };
   t.onblur = () => { const v = t.value.trim(); if (v && v !== c.title) { c.title = v; render(); save('updateCard', id, { title: v }); } };
