@@ -95,7 +95,7 @@
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '9.99', PAGE_DATE = '16 Dec 2026 02:30';
+const PAGE_VERSION = '1.34', PAGE_DATE = '19 Dec 2026 04:05';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.

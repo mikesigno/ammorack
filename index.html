@@ -14,11 +14,12 @@
 :root{
   --bg:#16202B; --plate:#1F5A9E; --bezel:#2F4459; --win:#1F2E3D; --scr:#16222E;
   --fig:#E9EDF0; --cap:#9DB2C6; --line:#33495E; --keyoff:#283A4C; --hov:#5A7590; --dim:#6A839B;
+  --list:#101204; --crd:#22272B; --crdhov:#3B444C;
   --red:#F23B2F; --amber:#F2B246; --white:#DBDBDB; --L:#6FE08A;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
-body{background:var(--bg);color:var(--fig);font-family:"DIN Alternate","DIN Condensed","Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;letter-spacing:.2px;overflow:hidden}
+body{background:var(--bg);color:var(--fig);font-family:"DIN Alternate","DIN Condensed","Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;font-weight:500;letter-spacing:.2px;overflow:hidden}
 a{color:var(--fig)}
 input,textarea,select{font-family:inherit;font-weight:400;font-size:13px;color:var(--fig);background:var(--scr);border:1px solid var(--line);border-radius:4px;padding:6px 8px;outline:none;width:100%}
 input:focus,textarea:focus,select:focus{border-color:var(--hov)}
@@ -29,7 +30,7 @@ textarea{resize:vertical;line-height:1.4}
 .brand{font-size:16px;letter-spacing:1.5px;min-width:110px}
 .nav{display:flex;gap:6px}
 .search{flex:1;min-width:160px;max-width:520px}
-.search input{background:var(--win);border:4px solid var(--bezel);outline:1px solid #22344A;padding:7px 10px;font-weight:700}
+.search input{background:var(--win);border:4px solid var(--bezel);outline:1px solid #22344A;padding:7px 10px;font-weight:500}
 .state{font-size:11px;color:var(--cap);min-width:70px;text-align:right;margin-left:auto}
 .state{cursor:pointer;white-space:nowrap}
 .state.err{color:var(--fig);text-decoration:underline}
@@ -42,7 +43,7 @@ textarea{resize:vertical;line-height:1.4}
 .arc .t small{display:block;color:var(--cap);font-size:11px;font-weight:400}
 .ver{font-size:10px;color:var(--cap);font-weight:400;text-align:right;line-height:1.2;white-space:nowrap}
 /* keys, as in the SAD Test Set: lit = filled, off = dark with a stripe */
-.key{--k:var(--white);display:inline-flex;align-items:center;justify-content:center;min-width:62px;height:30px;padding:0 12px;border-radius:4px;background:var(--keyoff);color:#D6DDE3;font-size:12px;cursor:pointer;position:relative;user-select:none;border:0;font-family:inherit;font-weight:700;white-space:nowrap}
+.key{--k:var(--white);display:inline-flex;align-items:center;justify-content:center;min-width:62px;height:30px;padding:0 12px;border-radius:4px;background:var(--keyoff);color:#D6DDE3;font-size:12px;cursor:pointer;position:relative;user-select:none;border:0;font-family:inherit;font-weight:500;white-space:nowrap}
 .key::after{content:"";position:absolute;left:2px;right:2px;bottom:0;height:3px;background:var(--k);opacity:.4;border-radius:0 0 3px 3px}
 .key:hover{filter:brightness(1.15)}
 .key.on{background:var(--k);color:#141A1F}
@@ -55,7 +56,7 @@ textarea{resize:vertical;line-height:1.4}
 .view{display:none;flex:1;min-height:0}
 .view.show{display:flex}
 .board{flex:1;display:flex;gap:14px;padding:16px;overflow-x:auto;align-items:flex-start}
-.col{flex:0 0 272px;background:var(--bezel);border-radius:6px;padding:10px 8px 8px;max-height:100%;display:flex;flex-direction:column}
+.col{flex:0 0 272px;background:var(--list);border-radius:6px;padding:10px 8px 8px;max-height:100%;display:flex;flex-direction:column}
 .col>.hdr{margin:0 26px 10px 2px;cursor:default;text-transform:none;font-size:13px}
 .col{position:relative}
 .col[data-sup]{padding-top:18px;box-shadow:inset 0 8px 0 var(--sc,#283A4C)}
@@ -70,9 +71,11 @@ textarea{resize:vertical;line-height:1.4}
 .col.dropL{box-shadow:-3px 0 0 var(--white)}
 .col.dropR{box-shadow:3px 0 0 var(--white)}
 .col.cdrag{opacity:.4}
-.cards{display:flex;flex-direction:column;gap:7px;overflow-y:auto;min-height:12px;padding:1px 2px 1px 1px}
-.card{background:var(--win);border-radius:4px;padding:9px 10px;font-size:14px;line-height:1.3;cursor:pointer;overflow-wrap:anywhere}
-.card:hover{outline:1px solid var(--hov)}
+.cards{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:12px;padding:1px 2px 1px 1px}
+.card{background:var(--crd);border-radius:4px;padding:8px 10px;font-size:13px;font-weight:500;line-height:1.3;cursor:pointer;overflow-wrap:anywhere}
+.card:hover{outline:1px solid var(--crdhov)}
+/* page 1.34: lists black and cards dark grey (as in Trello), card text 13 px; one text weight (500) across the app, bold only for bold text in descriptions */
+.col>.hdr::before,.col>.hdr::after{background:#2C333A}
 .card.drag{opacity:.35}
 @keyframes flash{0%{box-shadow:0 0 0 2px var(--white)}100%{box-shadow:0 0 0 2px transparent}}
 .card.flash,.pt.flash,.line.flash{animation:flash 1.6s ease-out}
@@ -81,7 +84,7 @@ textarea{resize:vertical;line-height:1.4}
 .pt.drag{opacity:.35}
 .ghost{position:fixed;z-index:30;pointer-events:none;opacity:.92;transform:rotate(2deg);box-shadow:0 10px 26px rgba(0,0,0,.5);margin:0}
 .labs{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap}
-.chip{font-size:10.5px;padding:2px 7px;border-radius:3px;color:#141A1F;background:#9AA6B0}
+.chip{font-size:10px;padding:1px 6px;border-radius:3px;color:#141A1F;background:#9AA6B0}
 .chip.Urgent{background:var(--red)} .chip.Waiting{background:var(--amber)}
 .meta{display:flex;gap:10px;margin-top:6px;font-size:11px;color:var(--cap)}
 .meta .done{color:var(--L)}
@@ -96,9 +99,9 @@ textarea{resize:vertical;line-height:1.4}
 .addcol{flex:0 0 272px}
 /* components */
 .pnote{color:var(--cap);font-size:11.5px;font-weight:400;margin:-4px 2px 8px;line-height:1.3}
-.pt{background:var(--win);border-radius:4px;padding:8px 10px;cursor:pointer}
-.pt:hover{outline:1px solid var(--hov)}
-.pt .pn{font-size:14.5px;overflow-wrap:anywhere}
+.pt{background:var(--crd);border-radius:4px;padding:8px 10px;cursor:pointer}
+.pt:hover{outline:1px solid var(--crdhov)}
+.pt .pn{font-size:13px;font-weight:500;overflow-wrap:anywhere}
 .pt .mf{font-size:11.5px;color:var(--cap);font-weight:400;margin-top:1px}
 .pt .sp{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
 .pt .im{height:112px;margin:-8px -10px 8px;background:#EEF1F3;border-radius:4px 4px 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -124,7 +127,7 @@ textarea{resize:vertical;line-height:1.4}
 #carts .col[data-sup]>.cm{top:16px}
 @media (max-width:700px){ #carts .col{flex-basis:88vw;width:88vw} }
 .line[draggable]{cursor:grab}
-.line{background:var(--win);border-radius:4px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:13px}
+.line{background:var(--crd);border-radius:4px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500}
 .line .pn{flex:1;min-width:0}
 .line .pn a,.line .pn span{display:block;text-decoration:none;line-height:1.3}
 .line .pn a{color:#8FB8F2;font-weight:400}
@@ -157,7 +160,7 @@ textarea{resize:vertical;line-height:1.4}
 .dr .bd,.cards,.board{overflow-anchor:none}
 .win{background:var(--win);border-radius:4px;padding:12px;margin-bottom:10px}
 .win>.hdr{margin-bottom:8px}
-.ttl{font-size:20px;font-weight:700;background:transparent;border-color:transparent;padding:2px 4px;resize:none;overflow:hidden}
+.ttl{font-size:20px;font-weight:500;background:transparent;border-color:transparent;padding:2px 4px;resize:none;overflow:hidden}
 .ttl:hover{border-color:var(--line)}
 .sub{color:var(--cap);font-size:12.5px;font-weight:400}
 .frow{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--cap)}
@@ -218,7 +221,7 @@ textarea{resize:vertical;line-height:1.4}
 .keyhelp td:first-child{color:var(--fig);white-space:nowrap}
 #drm{margin-left:auto;margin-right:6px}
 /* 1.13 Batch 2: cover, template chip, attachments, checklists, comments, activity, A–Z */
-.card .cov{margin:-9px -10px 8px;height:96px;background:#EEF1F3;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px 4px 0 0}
+.card .cov{margin:-8px -10px 8px;height:96px;background:#EEF1F3;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px 4px 0 0}
 .card .cov img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .chip.tpl{background:transparent;color:var(--cap);border:1px solid var(--hov)}
 .att{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px;font-weight:400}
@@ -252,7 +255,7 @@ body.filtering .fbar{display:flex}
   .srch{display:inline-flex;order:2}
   #fltbtn{order:2}
   .fbar{padding:8px 10px}
-  body.v-board .qadd{display:flex;position:fixed;right:18px;bottom:88px;width:54px;height:54px;border-radius:50%;border:0;background:var(--white);color:#141A1F;font-family:inherit;font-weight:700;font-size:30px;line-height:1;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:6;cursor:pointer}
+  body.v-board .qadd{display:flex;position:fixed;right:18px;bottom:88px;width:54px;height:54px;border-radius:50%;border:0;background:var(--white);color:#141A1F;font-family:inherit;font-weight:500;font-size:30px;line-height:1;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:6;cursor:pointer}
   #menubtn{order:3}
   .nav{order:4;width:100%}
   .nav .key{flex:1;min-width:0;padding:0 4px;font-size:11px}
@@ -261,14 +264,14 @@ body.filtering .fbar{display:flex}
   /* page 1.22 (option A): a column is 72% of the screen, in the middle; parts of the columns on the left and right show */
   .board{scroll-snap-type:x mandatory;scroll-padding:0;padding:14px 14vw;gap:10px}
   .col,.addcol{flex:0 0 72vw;scroll-snap-align:center}
-  .card{font-size:14px;padding:9px 10px}
-  .chip{font-size:10.5px}
+  .card{font-size:13px;padding:8px 10px}
+  .chip{font-size:10px}
   .dr{width:100%}
   .calgrid{gap:3px;padding:5px}
   .calgrid .d{min-height:56px;padding:3px;font-size:11px}
   .ev{font-size:10px;padding:2px 3px}
   .menu{top:46px;right:8px}
-  .zoom{display:flex;position:fixed;right:18px;bottom:22px;width:54px;height:54px;border-radius:50%;border:0;background:var(--white);color:#141A1F;font-family:inherit;font-weight:700;font-size:30px;line-height:1;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:6;cursor:pointer}
+  .zoom{display:flex;position:fixed;right:18px;bottom:22px;width:54px;height:54px;border-radius:50%;border:0;background:var(--white);color:#141A1F;font-family:inherit;font-weight:500;font-size:30px;line-height:1;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:6;cursor:pointer}
   /* zoomed out: about two and a half columns on the screen */
   body.zoomed .col,body.zoomed .addcol{flex:0 0 40vw;scroll-snap-align:start}
   body.zoomed .board{gap:14px;padding:12px;scroll-padding-left:12px}
@@ -305,7 +308,7 @@ body.cmodal .mbg{display:block}
 .crow{display:flex;flex-wrap:wrap;gap:22px;margin:0 0 14px 28px}
 .crow.labrow{margin-bottom:0}
 .lchip.lt{transition:background .12s,box-shadow .12s}
-.lab{font-size:11px;color:var(--cap);margin-bottom:5px;font-weight:700}
+.lab{font-size:11px;color:var(--cap);margin-bottom:5px;font-weight:500}
 .sech{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-size:14px}
 .sech>span{flex:1}
 .cleft>.desc,.cleft>.dbox,.cleft>#f-desc,.cleft>.keys,.cleft>.win{margin-left:28px}
@@ -344,7 +347,7 @@ body.cmodal .qadd,body.cmodal .zoom{display:none}
 .line .qty .key{min-width:24px;padding:0 6px;height:26px}
 .line .qty{gap:4px}
 .qn{cursor:text;user-select:none}
-.qn input{width:56px;padding:2px 4px;text-align:center;font-size:14px;font-weight:700}
+.qn input{width:56px;padding:2px 4px;text-align:center;font-size:14px;font-weight:500}
 .line .lm{margin-left:2px}
 .lchip2{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:1px solid var(--line);border-radius:4px;padding:1px 6px;margin:1px 0;color:#8FB8F2;text-decoration:underline;vertical-align:middle;line-height:1.35}
 .lchip2 img{width:14px;height:14px;border-radius:2px;flex:0 0 14px}
@@ -439,8 +442,8 @@ function showErr(t) {
 window.addEventListener('error', function (e) { showErr('Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
 </script>
-<script src="api.js?v=20261216023000"></script>
-<script src="app.js?v=20261216023000"></script>
+<script src="api.js?v=20261219040500"></script>
+<script src="app.js?v=20261219040500"></script>
 <script>
 // page 1.32: look for a new version when the app comes back into view and every 10 minutes; when one is
 // installed, the page reloads itself to it (as soon as nothing is being typed or saved)
