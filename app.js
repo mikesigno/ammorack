@@ -75,6 +75,9 @@
 //      card and closes the window; the "Card archived." message has UNDO. Board cards only.
 // 1.27 SHARP CARD COVERS: the cover copy is 1600 px on its longest side (was 640 px, blocky in the card window on a sharp
 //      screen). Old 640 px covers are made again the first time the card is opened, when the card has one picture attached.
+// 1.35 CART NAMES (23 Dec): Mouser refuses programs that read its pages, so Mouser links never got a name. They now get it
+//      from Mouser's Search API (MOUSER KEY button under + ADD ITEM, once). Links like /ProductDetail/587-… are understood,
+//      and two unknown links of the same shop are no longer added together as one line.
 // 1.33 NO JUMPS (16 Dec): an action on an open card (label, move, tick, …) or new data from Google redraws the card
 //      window and the board; both now stay exactly where they were (Chrome's scroll anchoring off, scroll put back
 //      after the phone lays the page out). Before, the window could move after each action on the phone.
@@ -95,7 +98,7 @@
 //      Writes go through an outbox kept on the device: with no signal they wait and go out by themselves, also after
 //      the app was closed, and a new card is never sent twice. State label: SAVING n… / NOT SAVED · n / CHECKING… /
 //      SAVED hh:mm / OFFLINE / ERROR, all grey; tap = try now. Adding a card whose title is already on the board asks first.
-const PAGE_VERSION = '1.34', PAGE_DATE = '19 Dec 2026 04:05';
+const PAGE_VERSION = '1.35', PAGE_DATE = '23 Dec 2026 00:40';
 
 // ================================================================ server link
 // On Google: google.script.run. In a local test page: window.FAKE_API.
@@ -1205,13 +1208,71 @@ function renameSup(s){
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } });
   inp.addEventListener('blur', () => finish(true));
 }
-// cart lines with a link but no name: ask Code.gs linkTitle once per line per page load (page 1.16.2)
+// ---- names of cart lines (page 1.35). Mouser blocks every program that reads its pages, so a Mouser link gets its name
+// from Mouser's own Search API (key in Settings: mouser_key, typed once with the MOUSER KEY button). Other shops: Code.gs linkTitle.
 const nameTried = {};
+let mkeyBad = false;
+const mouserKey = () => String((S.settings || {}).mouser_key || '').trim();
+const isMouser = u => /(^|\.)mouser\./i.test(hostOf(u));
+const badTitle = t => /^(access (to this page|denied)|just a moment|attention required|robot check|are you a (human|robot)|pardon our interruption)/i.test(t);
+const plain = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// one part number at Mouser -> its record, or null when Mouser does not have exactly that part. A refused key throws 'key'.
+async function mouserPart(pn, url, key){
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const res = await fetch('https://api.mouser.com/api/v1/search/partnumber?apiKey=' + encodeURIComponent(key), { method: 'POST', credentials: 'omit', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ SearchByPartRequest: { mouserPartNumber: pn, partSearchOptions: 'None' } }) });
+    const j = await res.json().catch(() => ({}));
+    const er = (j.Errors || [])[0];
+    if (er) throw new Error(/key/i.test(er.PropertyName || '') || er.ResourceKey === 'InvalidIdentifier' ? 'key' : (er.Message || 'Mouser error'));
+    if (!res.ok) throw new Error('Mouser answered ' + res.status);
+    const all = (j.SearchResults && j.SearchResults.Parts) || [], me = plain(pn);
+    const own = all.find(x => plain(x.MouserPartNumber) === me); if (own) return own;
+    const same = all.filter(x => plain(x.ManufacturerPartNumber) === me);
+    if (same.length < 2) return same[0] || null;
+    // the same number from more than one maker: the maker in the link decides, otherwise no name (better than a wrong one)
+    const mk = plain((/ProductDetail\/([^\/?#]+)\/[^\/?#]+/i.exec(url) || [])[1]);
+    return same.find(x => mk && plain(x.Manufacturer) && (mk.startsWith(plain(x.Manufacturer)) || plain(x.Manufacturer).startsWith(mk))) || null;
+  } finally { clearTimeout(tm); }
+}
+// find the name of a line and save it. Gives '' (done), 'nokey', 'key' (refused) or 'none'
+async function nameLine(l){
+  nameTried[l.line_id] = 1;
+  const patch = {};
+  if (isMouser(l.url)) {
+    if (!mouserKey() || mkeyBad) return mkeyBad ? 'key' : 'nokey';
+    const pn = pnFromUrl(l.url); if (!pn) return 'none';
+    let p; try { p = await mouserPart(pn, l.url, mouserKey()); } catch (e) { if (e.message === 'key') { mkeyBad = true; renderCarts(); return 'key'; } return 'none'; }
+    if (!p) return 'none';
+    const mf = String(p.Manufacturer || '').trim(), d = String(p.Description || '').replace(/\s+/g, ' ').trim();
+    patch.description = (d.toLowerCase().startsWith(mf.toLowerCase()) ? d : mf + ' ' + d).trim().slice(0, 200);
+    // the link had Mouser's own number: show the maker's number, as on the page
+    if (p.ManufacturerPartNumber && plain(pn) === plain(p.MouserPartNumber) && l.part_number === pn) patch.part_number = p.ManufacturerPartNumber;
+  } else {
+    const t = String(await RUN('linkTitle', l.url).catch(() => '') || '').trim();
+    if (t && !badTitle(t)) patch.description = t;
+  }
+  if (!patch.description) return 'none';
+  // the board may have been read again meanwhile: write on the line that is there now
+  const now = S.carts.find(x => x.line_id === l.line_id); if (!now || now.description) return '';
+  if (patch.part_number && now.part_number !== l.part_number) delete patch.part_number;
+  Object.assign(now, patch); save('updateCart', now.line_id, patch); renderCarts();
+  return '';
+}
+// lines with a link but no name: once per line per page load
 function fillCartNames(){
-  S.carts.filter(l => l.url && !l.description && !nameTried[l.line_id]).slice(0, 5).forEach(l => {
-    nameTried[l.line_id] = 1;
-    RUN('linkTitle', l.url).then(t => { if (!t || l.description) return; l.description = t; save('updateCart', l.line_id, { description: t }); renderCarts(); }).catch(() => {});
-  });
+  // a line made before 1.35 can have the shop's address as its part number: take the number from the link
+  S.carts.filter(l => l.url && !l.description && l.part_number === hostOf(l.url) && linkPn(l.url) !== l.part_number).forEach(l => { l.part_number = linkPn(l.url); save('updateCart', l.line_id, { part_number: l.part_number }); setTimeout(renderCarts, 0); });
+  S.carts.filter(l => l.url && !l.description && !nameTried[l.line_id] && !(isMouser(l.url) && (!mouserKey() || mkeyBad))).slice(0, 5).forEach(nameLine);
+}
+// MOUSER KEY button: check the key with Mouser first, then keep it in Settings for every device
+async function askMouserKey(){
+  const k = (window.prompt('Paste the Mouser Search API key (from mouser.com/api-search)') || '').trim(); if (!k) return;
+  toast('Checking the key with Mouser…');
+  try { await mouserPart('TQ2-12V-3', '', k); } catch (e) { toast(e.message === 'key' ? 'Mouser refused this key. Check that it is the Search API key.' : 'Mouser did not answer. Try again in a moment.'); return; }
+  mkeyBad = false; (S.settings = S.settings || {}).mouser_key = k; save('setSetting', 'mouser_key', k);
+  Object.keys(nameTried).forEach(i => delete nameTried[i]);
+  toast('Mouser key saved. Names are filled in by themselves.'); renderCarts();
 }
 function renderCarts(){
   setTimeout(fillCartNames, 0);
@@ -1225,7 +1286,7 @@ function renderCarts(){
       <div class="qty"><button class="key sm" data-act="qty" data-id="${esc(l.line_id)}" data-d="-1">−</button><b class="qn" data-qid="${esc(l.line_id)}" title="Double-click to type a quantity">${esc(l.qty)}</b><button class="key sm" data-act="qty" data-id="${esc(l.line_id)}" data-d="1">+</button><button class="key sm lm" data-act="cl-menu" data-id="${esc(l.line_id)}" aria-label="Line menu">⋯</button></div></div>`; }).join('')
       : `<div class="card hint">Empty. Use + ADD ITEM, + CART in COMPONENTS, or ask Claude.</div>`;
     const foot = `<div class="foot"><span>${lines.length} lines</span>${lines.length ? `<span class="keys"><button class="key sm" data-act="bom" data-s="${esc(s)}">BOM TEXT</button><button class="key sm" data-act="ordered" data-s="${esc(s)}">ORDERED</button></span>` : ''}</div>`;
-    const add = cartComp === s ? `<div class="ccomp"><input id="ca-u" placeholder="Paste a link or type a part number" enterkeyhint="done" autocomplete="off"><div class="row"><input id="ca-q" type="number" min="1" value="1" inputmode="numeric"><input id="ca-n" placeholder="Note (optional)" enterkeyhint="done" autocomplete="off"></div><div class="row"><button class="key sm" data-act="ca-add" data-s="${esc(s)}">ADD</button><button class="key sm" data-act="ca-x">×</button></div></div>`
+    const add = cartComp === s ? `<div class="ccomp"><input id="ca-u" placeholder="Paste a link or type a part number" enterkeyhint="done" autocomplete="off"><div class="row"><input id="ca-q" type="number" min="1" value="1" inputmode="numeric"><input id="ca-n" placeholder="Note (optional)" enterkeyhint="done" autocomplete="off"></div><div class="row"><button class="key sm" data-act="ca-add" data-s="${esc(s)}">ADD</button><button class="key sm" data-act="ca-x">×</button></div>${s === 'Mouser' && (!mouserKey() || mkeyBad) ? '<div class="row"><button class="key sm" data-act="ca-mkey">MOUSER KEY (for product names)</button></div>' : ''}</div>`
       : `<button class="addline" data-act="ca-open" data-s="${esc(s)}">+ ADD ITEM</button>`;
     h += col(supName(s), lines.length, inner, add + foot, `data-sup="${esc(s)}"${SUPCOL[s] ? ` style="--sc:${SUPCOL[s]}"` : ''}`);
   });
@@ -1236,8 +1297,16 @@ function renderCarts(){
 let cartComp = null;
 const SHOPHOST = [['Mouser', /mouser\./i], ['Farnell', /farnell\.|element14\./i], ['RS', /rs-online\.|rsdelivers\./i], ['TME', /tme\.eu/i]];
 function pnFromUrl(u){
-  let m = /rs-online\.com\/web\/p\/[^\/]+\/(\d{5,8})/i.exec(u) || /\/dp\/(\d{5,8})/i.exec(u) || /ProductDetail\/[^\/]+\/([^\/?#]+)/i.exec(u) || /tme\.eu\/[^\/]+\/details\/([^\/?#]+)/i.exec(u);
-  return m ? decodeURIComponent(m[1]).toUpperCase() : '';
+  let m = /rs-online\.com\/web\/p\/[^\/]+\/(\d{5,8})/i.exec(u) || /\/dp\/(\d{5,8})/i.exec(u) || /ProductDetail\/(?:[^\/?#]+\/)?([^\/?#]+)/i.exec(u) || /tme\.eu\/[^\/]+\/details\/([^\/?#]+)/i.exec(u);
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]).toUpperCase(); } catch (_) { return m[1].toUpperCase(); }
+}
+// the number for a new line: from the link, or the last part of the address (never only the shop's name: two different
+// links of one shop would then count as the same part and be added together)
+function linkPn(u){
+  const pn = pnFromUrl(u); if (pn) return pn;
+  const seg = (String(u).replace(/^https?:\/\/[^\/?#]+/i, '').split(/[?#]/)[0].split('/').filter(Boolean).pop() || '').replace(/\.html?$/i, '');
+  try { return decodeURIComponent(seg).slice(0, 80) || hostOf(u); } catch (_) { return seg.slice(0, 80) || hostOf(u); }
 }
 function cartNew(sup){
   const home = sup;
@@ -1245,14 +1314,14 @@ function cartNew(sup){
   const qty = Math.max(1, Number($('ca-q').value) || 1), note = ($('ca-n').value || '').trim();
   const url = /^https?:\/\//i.test(raw) ? raw : '';
   if (url) { const hit2 = SHOPHOST.find(([n, re]) => re.test(hostOf(url))); if (hit2 && hit2[0] !== sup) { toast(`That is a ${supName(hit2[0])} link: added to the ${supName(hit2[0])} cart`); sup = hit2[0]; } }
-  const pn = url ? (pnFromUrl(url) || hostOf(url)) : raw;
+  const pn = url ? linkPn(url) : raw;
   const ex = S.carts.find(l => l.supplier === sup && String(l.part_number) === String(pn));
   let l;
   if (ex) { ex.qty = Number(ex.qty || 0) + qty; l = ex; if (note && !ex.project) { ex.project = note; save('updateCart', ex.line_id, { project: note }); } }
   else { l = { line_id: uid('c'), supplier: sup, part_number: pn, description: '', qty, url, project: note }; S.carts.push(l); }
   save('addToCart', { line_id: l.line_id, supplier: sup, part_number: pn, description: l.description || '', qty, url: l.url || url, project: l.project || '' });
   cartComp = home; renderCarts(); const u = $('ca-u'); if (u) u.focus();
-  if (url && !l.description) { nameTried[l.line_id] = 1; RUN('linkTitle', url).then(t => { if (!t) { toast('The shop did not give the product name. Use ⋯ > EDIT NAME.'); return; } if (l.description) return; l.description = t; save('updateCart', l.line_id, { description: t }); renderCarts(); }).catch(() => {}); }
+  if (url && !l.description) { if (!l.url) l.url = url; nameLine(l).then(w => { if (w) toast(w === 'nokey' ? 'Mouser needs a key to give product names: MOUSER KEY, under + ADD ITEM.' : w === 'key' ? 'Mouser refused the key: MOUSER KEY, under + ADD ITEM.' : 'The shop did not give the product name. Use ⋯ > EDIT NAME.'); }); }
 }
 function cartLineMenu(l, at){
   const sups = cartCols();
@@ -1965,6 +2034,7 @@ document.addEventListener('click', e => {
   if (act === 'qty') setQty(a.dataset.id, Number(a.dataset.d));
   if (act === 'ca-open') { cartComp = a.dataset.s; renderCarts(); const u = $('ca-u'); if (u) u.focus(); return; }
   if (act === 'ca-x') { cartComp = null; renderCarts(); return; }
+  if (act === 'ca-mkey') { askMouserKey(); return; }
   if (act === 'ca-add') { cartNew(a.dataset.s); return; }
   const cl = a.dataset.id && act.startsWith('cl-') ? S.carts.find(x => x.line_id === a.dataset.id) : null;
   if (act === 'cl-menu' && cl) { if (colMenuEl) { closeColMenu(); return; } cartLineMenu(cl, a.getBoundingClientRect()); return; }
