@@ -1267,7 +1267,7 @@ function fillCartNames(){
 }
 // MOUSER KEY button: check the key with Mouser first, then keep it in Settings for every device
 async function askMouserKey(){
-  const k = (window.prompt('Paste the Mouser Search API key (free, from mouser.co.uk/api-search)') || '').trim(); if (!k) return;
+  const k = (window.prompt('Paste the Mouser Search API key (from mouser.com/api-search)') || '').trim(); if (!k) return;
   toast('Checking the key with Mouser…');
   try { await mouserPart('TQ2-12V-3', '', k); } catch (e) { toast(e.message === 'key' ? 'Mouser refused this key. Check that it is the Search API key.' : 'Mouser did not answer. Try again in a moment.'); return; }
   mkeyBad = false; (S.settings = S.settings || {}).mouser_key = k; save('setSetting', 'mouser_key', k);
@@ -1321,7 +1321,7 @@ function cartNew(sup){
   else { l = { line_id: uid('c'), supplier: sup, part_number: pn, description: '', qty, url, project: note }; S.carts.push(l); }
   save('addToCart', { line_id: l.line_id, supplier: sup, part_number: pn, description: l.description || '', qty, url: l.url || url, project: l.project || '' });
   cartComp = home; renderCarts(); const u = $('ca-u'); if (u) u.focus();
-  if (url && !l.description) { if (!l.url) l.url = url; nameLine(l).then(w => { if (w) toast(w === 'nokey' ? 'Mouser needs a free key to give product names: MOUSER KEY, under + ADD ITEM.' : w === 'key' ? 'Mouser refused the key: MOUSER KEY, under + ADD ITEM.' : 'The shop did not give the product name. Use ⋯ > EDIT NAME.'); }); }
+  if (url && !l.description) { if (!l.url) l.url = url; nameLine(l).then(w => { if (w) toast(w === 'nokey' ? 'Mouser needs a key to give product names: MOUSER KEY, under + ADD ITEM.' : w === 'key' ? 'Mouser refused the key: MOUSER KEY, under + ADD ITEM.' : 'The shop did not give the product name. Use ⋯ > EDIT NAME.'); }); }
 }
 function cartLineMenu(l, at){
   const sups = cartCols();
